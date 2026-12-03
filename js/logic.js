@@ -2,6 +2,9 @@
 // datas de pagamento e os números das telas. Não toca em tela nem em banco.
 
 export const IGNORE = 'Ignorar';
+// Limite do cartão virando dinheiro na conta. Não é consumo: o gasto de verdade é o que esse dinheiro pagou
+// (em geral a fatura anterior, cujas compras já contaram). Continua somando na fatura, que precisa ser paga.
+export const isTransfer = t => Number(t.amount) > 0 && /limite convertido|saque (no )?cr[eé]dito|saque internacional|adiantamento de limite/i.test(String(t.title || ''));
 export const UNCLASSIFIED = 'A revisar';
 
 // Regras genéricas de fábrica. As suas regras pessoais ficam só no banco
@@ -540,7 +543,8 @@ export function summarize({ txs, rules, settings, cycle, today, incomes = [], av
   const elapsedDays = isPast ? totalDays : isCurrent ? daysBetween(cycle.start, today) + 1 : 0;
   const elapsed = elapsedDays / totalDays;
   const daysLeft = isCurrent ? daysBetween(today, cycle.end) + 1 : 0;
-  const withCat = t => ({ ...t, cat: categoryOf(t, rules) });
+  // dinheiro que só passou pelo cartão (limite convertido em saldo, saque): pesa na fatura, mas não é gasto
+  const withCat = t => ({ ...t, cat: isTransfer(t) ? IGNORE : categoryOf(t, rules), ...(isTransfer(t) ? { transfer: true } : {}) });
   const monthTx = m => txs.filter(t => t.date.slice(0, 7) === m).map(withCat).filter(t => t.cat !== IGNORE);
 
   // o mês do ciclo (o do vencimento): as entradas e os fixos que esta fatura disputa

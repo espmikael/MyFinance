@@ -1,5 +1,5 @@
-import * as L from './logic.js?v=20261125f';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261125f';
+import * as L from './logic.js?v=20261203a';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261203a';
 
 const $app = document.getElementById('app');
 const $toast = document.getElementById('toast');
@@ -570,9 +570,17 @@ function tetoSheet() {
   openSheet(html);
 }
 
+// o que faltou no mês anterior sai do mês atual (só um mês para trás, só se ficou negativo)
+function carryOf(s) {
+  if (!s.isCurrent) return null;
+  const p = summary(L.shiftCycle(s.cycle.start, -1, card().closing || 1));
+  if (!(p.income > 0) || p.result >= 0) return null;
+  return { value: p.result, name: monthName(L.monthOfCycle(p.cycle)) };
+}
 function homeNumbers(s) {
   const inc = s.incomeItems;
-  const sobra = s.isPast ? s.result : s.balance;
+  const carry = carryOf(s);
+  const sobra = (s.isPast ? s.result : s.balance) + (carry ? carry.value : 0);
   const next = inc.find(i => !i.received);
   const k = (label, value, bar, foot, cls = '', act = '') => `<${act ? 'button' : 'div'} class="kcard" ${act}><span class="kl">${label}</span><span class="kv ${cls}">${value}</span>${bar}<span class="ks">${foot}</span></${act ? 'button' : 'div'}>`;
   const sCls = s.income > 0 ? (sobra < 0 ? 'neg' : 'pos') : '';
@@ -585,7 +593,7 @@ function homeNumbers(s) {
   dues.sort((a, b) => a.due.localeCompare(b.due));
   const nd = dues[0];
   const cards = [
-    k('Saldo previsto do mês', s.income > 0 ? (sobra >= 0 && !state.priv ? '+' : '') + signed(sobra) : '—', '', 'se não gastar mais nada ›', sCls, 'data-act="view" data-v="mes" aria-label="Ver o mês"'),
+    k('Saldo previsto do mês', s.income > 0 ? (sobra >= 0 && !state.priv ? '+' : '') + signed(sobra) : '—', '', carry ? `já com ${signed(carry.value)} de ${esc(carry.name.toLowerCase())} ›` : 'se não gastar mais nada ›', sCls, 'data-act="view" data-v="mes" aria-label="Ver o mês"'),
     k('Próxima entrada', next ? money(next.amount) : '—', '', next ? `${esc(next.name.toLowerCase())} · ${L.weekdayShort(next.date)} ${L.ddmm(next.date)}` : 'todas recebidas', next ? 'pos' : ''),
     k('Próxima fatura', nd ? money(nd.total) : '—', '', nd ? `${esc(nd.name)} · vence ${L.weekdayShort(nd.due)} ${L.ddmm(nd.due)}${nd.closed ? '' : ' (aberta)'}` : 'nenhuma a pagar'),
   ].join('');
@@ -730,16 +738,18 @@ function viewMes() {
   const canPay = ym <= today().slice(0, 7);
   const pend = m.isPast ? 0 : m.commits.pendingTotal;
   const cardOut = m.varSpent + pend;                       // cartões: o que já gastou + parcelas/assinaturas que ainda vêm
-  const sobra = m.isPast ? m.result : m.balance;
+  const carry = carryOf(m);
+  const sobra = (m.isPast ? m.result : m.balance) + (carry ? carry.value : 0);
   const sobraLbl = m.isPast ? 'Resultado do mês' : 'Saldo previsto do mês';
   const aporte = Number(state.settings.aporteGoal) || 0;
 
-  const base = Math.max(1, m.income, m.fixedCost + cardOut);
+  const base = Math.max(1, m.income, m.fixedCost + cardOut - (carry ? carry.value : 0));
   const W = v => `${Math.max(0, Math.min(100, v / base * 100)).toFixed(1)}%`;
   const flow = [
     ['Entradas', 0, m.income, 'var(--ok-fill)', money(m.income), 'pos'],
     ['− Contas', m.income - m.fixedCost, m.fixedCost, 'var(--fixed-fill)', '−' + money(m.fixedCost), ''],
     [`− Cartões${pend > 0 ? ' (+ a vir)' : ''}`, m.income - m.fixedCost - cardOut, cardOut, 'var(--over-fill)', '−' + money(cardOut), ''],
+    ...(carry ? [[`− Faltou de ${carry.name.toLowerCase()}`, Math.max(0, m.income - m.fixedCost - cardOut + carry.value), -carry.value, 'var(--over-fill)', signed(carry.value), 'neg']] : []),
     ['= Saldo', 0, Math.max(0, sobra), sobra < 0 ? 'var(--over-fill)' : 'var(--ok-fill)', signed(sobra), sobra < 0 ? 'neg' : 'pos'],
   ].map(([l, x, w, col, v, cls]) => `<div class="flow"><span>${l}</span><span class="fb" aria-hidden="true"><i style="left:${W(Math.max(0, x))};width:${W(w)};background:${col}"></i></span><b class="${cls}">${v}</b></div>`).join('');
 
@@ -1935,7 +1945,7 @@ function pickFile() {
     if (f.size > 15e6) return toast('Arquivo grande demais para uma fatura.');
     let text;
     try {
-      if (/\.xlsx$/i.test(f.name)) { const X = await import('./xlsx.js?v=20261125f'); text = await X.xlsxToCSV(await f.arrayBuffer()); }
+      if (/\.xlsx$/i.test(f.name)) { const X = await import('./xlsx.js?v=20261203a'); text = await X.xlsxToCSV(await f.arrayBuffer()); }
       else if (/\.xls$/i.test(f.name)) return toast('Arquivo .xls antigo: abra no Excel e salve como .xlsx ou CSV.');
       else text = await f.text();
     } catch (err) { return toast('Não consegui ler o arquivo: ' + (err.message || err)); }
