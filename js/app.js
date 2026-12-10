@@ -1,5 +1,5 @@
-import * as L from './logic.js?v=20261203a';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261203a';
+import * as L from './logic.js?v=20261210a';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261210a';
 
 const $app = document.getElementById('app');
 const $toast = document.getElementById('toast');
@@ -324,7 +324,7 @@ const CAT_ICONS = [[/mercado/, 'cart'], [/aliment|restaur|delivery|comida/, 'for
 function catIcon(cat) { const n = L.normalize(cat || ''); const m = CAT_ICONS.find(([re]) => re.test(n)); return m ? m[1] : null; }
 const icon = (name, size = 18, sw = 2) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name]}</svg>`;
 
-const VIEWS = [['home', 'Início', 'home'], ['gastos', 'Gastos', 'list'], ['mes', 'Mês', 'cal'], ['analise', 'Análise', 'chart'], ['reservas', 'Reservas', 'safe']];
+const VIEWS = [['home', 'Início', 'home'], ['gastos', 'Gastos', 'list'], ['mes', 'Mês', 'cal'], ['analise', 'Análise', 'chart'], ['raiox', 'Raio-x', 'bars'], ['reservas', 'Reservas', 'safe']];
 // nomes antigos das telas continuam funcionando
 const ALIAS = { contas: 'mes', painel: 'analise' };
 
@@ -335,7 +335,7 @@ function render() {
   const body = {
     home: () => viewHome(s), gastos: () => viewGastos(s), analise: () => viewAnalise(s), mes: viewMes,
     reservas: viewReservas, ajustes: viewAjustes, entradas: viewEntradas, regras: viewRegras,
-    domingo: () => viewDomingo(s), assinaturas: viewAssinaturas, fechamento: viewFechamento,
+    domingo: () => viewDomingo(s), assinaturas: viewAssinaturas, fechamento: viewFechamento, raiox: viewRaiox,
   }[state.view]();
   const cur = { entradas: 'mes', regras: 'ajustes', domingo: 'home', assinaturas: 'gastos', fechamento: 'analise' }[state.view] || state.view;
   const nav = ([id, l, ic]) => `<button class="navlink" data-act="view" data-v="${id}" ${cur === id ? 'aria-current="page"' : ''}>${icon(ic)}${l}</button>`;
@@ -430,6 +430,7 @@ function viewHome(s) {
     ${invoiceStrip()}
     ${state.homeCard && state.homeCard !== 'all' && state.settings.cards.some(c => c.id === state.homeCard) ? cardFocus(s, state.homeCard) : `
     ${homeNumbers(s)}
+    ${raioxCard()}
     ${fechamentoCard()}
     ${prevOver}
     <div class="cols">
@@ -1052,6 +1053,7 @@ function viewAnalise(s) {
   const top = s.topMerchants.map(m => `<div class="list-row"><span>${esc(m.label)}</span><b>${money(m.total)}</b></div>`).join('');
 
   return `${pageHead('Análise', 'como você está gastando neste ciclo')}
+    ${raioxCard()}
     ${cycleRow(s)}
     <div class="kpis">${kpis.map(([k, v, sm, cls]) => `<div><span class="kl">${k}</span><b class="${cls || ''}">${v}</b>${sm ? `<small>${sm}</small>` : ''}</div>`).join('')}</div>
     ${!s.txs.length ? `<p class="help" style="margin-top:20px">Ainda não há gastos neste ciclo.</p>` : `
@@ -1106,6 +1108,108 @@ function wireCharts() {
     // no toque, o dedo sai da tela sem "leave": esconde um instante depois
     svg.addEventListener('pointerup', e => { if (e.pointerType !== 'mouse') setTimeout(hide, 1500); });
   });
+}
+
+// ----- Raio-x: o mês fecha? onde vai o dinheiro? onde cortar? -----
+let rxMemo = {};
+function rx() {
+  const k = [state.txs, state.rules, state.settings, state.incomes, today()];
+  if (rxMemo.k && rxMemo.k.every((x, i) => x === k[i])) return rxMemo.v;
+  const v = L.raioX({ txs: state.txs, rules: state.rules, settings: state.settings, incomes: state.incomes, today: today() });
+  rxMemo = { k, v };
+  return v;
+}
+const nfmt = v => String(Math.round(v * 10) / 10).replace('.', ',');
+const cycLbl = c => `${L.MONTHS_SHORT[+c.start.slice(5, 7) - 1]}`;
+
+// cartão curto (Início e Análise): a resposta em uma linha e o caminho para o detalhe
+function raioxCard() {
+  const r = rx();
+  if (!r || r.income <= 0) return '';
+  const bad = r.gap < 0;
+  return `<button class="rx-strip ${bad ? 'bad' : 'good'}" data-act="view" data-v="raiox">
+    <span class="rx-ic">${icon(bad ? 'warn' : 'check', 18)}</span>
+    <span class="rx-t"><b>${bad ? `Seu mês não fecha: faltam ${money(-r.gap)}` : `Seu mês fecha: sobram ${money(r.gap)}`}</b>
+    <small>${bad ? `Dá para cortar ${money(r.saveTotal)} por mês. Veja onde` : 'Veja onde vai o seu dinheiro'}</small></span>
+    <span class="end">›</span></button>`;
+}
+
+function viewRaiox() {
+  const r = rx();
+  if (!r) return `${pageHead('Raio-x', 'onde vai o seu dinheiro')}<p class="help">Envie pelo menos uma fatura fechada para o raio-x aparecer.</p>`;
+  const first = r.cycles[0], last = r.cycles[r.cycles.length - 1];
+  const sub = `média dos últimos ${r.k} ciclos · ${L.dayMonth(first.start)} a ${L.dayMonth(last.end)}`;
+  const bad = r.gap < 0;
+
+  // 1) o mês fecha?
+  const hero = `<section class="rx-hero ${bad ? 'bad' : 'good'}">
+    <span class="kl">Seu mês fecha?</span>
+    <div class="big">${bad ? 'Não. Faltam' : 'Sim. Sobram'} <b>${money(Math.abs(r.gap))}</b> por mês</div>
+    ${r.income > 0 ? `<div class="rx-eq">
+      <div><span>Entradas</span><b>${money(r.income)}</b></div><i>−</i>
+      <div><span>Contas fora do cartão</span><b>${money(r.fixedOut)}</b></div><i>=</i>
+      <div><span>Cabe no cartão</span><b>${money(r.room)}</b></div>
+      <div class="vs"><span>Seu cartão, em média</span><b>${money(r.cardAvg)}</b></div>
+    </div>` : `<p class="help">Informe suas entradas em <b>Mês</b> para saber se o mês fecha.</p>`}
+  </section>`;
+
+  // 2) alertas (rolagem de fatura, pix no crédito)
+  const alerts = r.alerts.map(a => a.key === 'rolagem'
+    ? `<div class="notice"><span><b>Você pegou dinheiro do limite em ${a.count} dos últimos ${r.k} ciclos (${money(a.amount)}).</b> Isso não é gasto novo: é a fatura anterior rolando para a próxima, com juros. Enquanto o mês não fechar, ela volta.</span></div>`
+    : `<div class="notice"><span><b>Pix e boleto no crédito: ${money(a.amount)} por mês.</b> Pagar conta pelo crédito costuma ter taxa. Pague no débito ou no Pix normal.</span></div>`).join('');
+
+  // 3) onde vai o dinheiro
+  const maxA = Math.max(1, ...r.cats.map(c => c.avg));
+  const cats = r.cats.map(c => {
+    const mx = Math.max(1, ...c.series);
+    const spark = c.series.map((v, i) => `<i style="height:${Math.max(6, v / mx * 100).toFixed(0)}%" title="${cycLbl(r.cycles[i])}: ${money(v)}"></i>`).join('');
+    const tag = c.cut >= 50 ? `<span class="rx-tag cut">dá para cortar ${money(c.cut)}</span>` : c.essential ? `<span class="rx-tag">essencial</span>` : '';
+    return `<button class="rx-cat" data-act="cat-open" data-c="${esc(c.name)}">
+      <div class="lab"><span class="nm">${esc(c.name)} ${tag}</span><span><b>${money(c.avg)}</b> <span class="muted">${pct(c.share)}</span></span></div>
+      <div class="row2"><div class="trk"><div class="val" style="width:${(c.avg / maxA * 100).toFixed(1)}%"></div>${c.cut >= 50 ? `<div class="cutv" style="left:${((c.avg - c.cut) / maxA * 100).toFixed(1)}%;width:${(c.cut / maxA * 100).toFixed(1)}%"></div>` : ''}</div>
+      <div class="spark" aria-hidden="true">${spark}</div></div>
+    </button>`;
+  }).join('');
+
+  // 4) gargalos
+  const hab = r.habits.map(h => {
+    let det = `${nfmt(h.count)} ${h.unit} por mês`;
+    if (h.ticket) det += ` · ${money(h.ticket)} em média`;
+    if (h.key === 'corridas') det += ` · ${nfmt(h.shortCount)} até R$ 15`;
+    return `<section class="card rx-hab">
+      <div class="hh"><span class="ic">${icon(h.icon, 18)}</span><h3>${esc(h.name)}</h3><b>${money(h.total)}<small>/mês</small></b></div>
+      <p class="det">${det}</p>
+      <p class="goal"><span>Meta</span>${esc(h.goal)}</p>
+      <div class="ft">${h.save > 0 ? `<span class="save">economia de ${money(h.save)}/mês</span>` : '<span class="muted">sem economia marcada</span>'}
+      ${h.link ? `<button class="btn small" data-act="view" data-v="${h.link}">Ver ›</button>` : ''}</div>
+    </section>`;
+  }).join('');
+
+  // 5) se cumprir as metas
+  const after = r.after;
+  const covered = bad ? Math.min(1, r.saveTotal / -r.gap) : 1;
+  const plan = `<section class="card rx-plan">
+    <div class="card-head"><h2>Se você cumprir as metas</h2></div>
+    <div class="rx-eq small">
+      <div><span>${bad ? 'Falta hoje' : 'Sobra hoje'}</span><b class="${bad ? 'neg' : ''}">${money(Math.abs(r.gap))}</b></div><i>${bad ? '−' : '+'}</i>
+      <div><span>Economia das metas</span><b>${money(r.saveTotal)}</b></div><i>=</i>
+      <div><span>${after < 0 ? 'Ainda falta' : 'Passa a sobrar'}</span><b class="${after < 0 ? 'neg' : 'pos'}">${money(Math.abs(after))}</b></div>
+    </div>
+    ${bad ? `<div class="rx-prog" role="img" aria-label="As metas cobrem ${pct(covered)} do que falta"><i style="width:${(covered * 100).toFixed(0)}%"></i></div>
+    <p class="help">As metas cobrem <b>${pct(covered)}</b> do que falta.${after < 0 ? ' O resto precisa vir de outro corte (assinaturas, compras parceladas) ou de entrada extra.' : ''}</p>` : ''}
+  </section>`;
+
+  return `${pageHead('Raio-x', sub)}
+    ${hero}
+    ${alerts}
+    <section class="card">
+      <div class="card-head"><h2>Onde vai o seu dinheiro</h2><span class="sub muted">média por ciclo · toque para ver os gastos</span></div>
+      <div class="rx-cats">${cats}</div>
+      <p class="help small">As barrinhas da direita mostram cada um dos ${r.k} ciclos, do mais antigo ao mais recente. A parte listrada é o que as metas cortam.</p>
+    </section>
+    <div class="card-head" style="margin:22px 2px 10px"><h2>Seus gargalos</h2><span class="sub muted">do que mais economiza para o que menos</span></div>
+    <div class="rx-habs">${hab}</div>
+    ${plan}`;
 }
 
 // ----- Reservas -----
@@ -1945,7 +2049,7 @@ function pickFile() {
     if (f.size > 15e6) return toast('Arquivo grande demais para uma fatura.');
     let text;
     try {
-      if (/\.xlsx$/i.test(f.name)) { const X = await import('./xlsx.js?v=20261203a'); text = await X.xlsxToCSV(await f.arrayBuffer()); }
+      if (/\.xlsx$/i.test(f.name)) { const X = await import('./xlsx.js?v=20261210a'); text = await X.xlsxToCSV(await f.arrayBuffer()); }
       else if (/\.xls$/i.test(f.name)) return toast('Arquivo .xls antigo: abra no Excel e salve como .xlsx ou CSV.');
       else text = await f.text();
     } catch (err) { return toast('Não consegui ler o arquivo: ' + (err.message || err)); }
@@ -2310,6 +2414,7 @@ function saldosSheet() {
 function menuSheet() {
   const theme = document.documentElement.dataset.theme || 'auto';
   const html = `<h2>Mais</h2>
+    <button class="row" data-go="raiox"><span>Raio-x: onde dá para cortar</span><span class="end">›</span></button>
     <button class="row" data-go="domingo"><span>Fechar a semana</span><span class="end">›</span></button>
     <button class="row" data-go="assinaturas"><span>Assinaturas</span><span class="end">›</span></button>
     <button class="row" data-go="fechamento"><span>Fechamento do mês</span><span class="end">›</span></button>

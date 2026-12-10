@@ -1132,3 +1132,83 @@ export function auditBatch({ txs, rules, ids }) {
   if (f.total > 0) out.push({ kind: 'iof', key: 'iof|' + ids[0], ...f });
   return out;
 }
+
+// ---------- raio-x: o mês fecha? onde vai o dinheiro? onde cortar? ----------
+// Olha os últimos ciclos fechados (média), compara com o que cabe no cartão (entradas − contas fora dele)
+// e mede os hábitos que mais pesam, cada um com uma meta possível e quanto ela economiza.
+const RX_DELIVERY = /\bifd\*|99food|rappi|ifood/i;
+const RX_RIDE = /uber|\b99\*|99app|99pop|99 *trip/i;
+const RX_NOT_RIDE = /one membership|uber eats|99food/i;
+const RX_PIXCRED = /(pix|boleto) no cr[eé]dito/i;
+export function raioX({ txs, rules, settings, incomes = [], today, n = 5 }) {
+  const closing = primaryCard(settings).closing || 1;
+  const used = [];
+  let c = shiftCycle(cycleFor(today, closing).start, -1, closing);
+  for (let i = 0; i < 14 && used.length < n; i++, c = shiftCycle(c.start, -1, closing)) {
+    const s = summarize({ txs, rules, settings, cycle: c, today, incomes });
+    if (s.varSpent > 0) used.push(s);
+  }
+  if (!used.length) return null;
+  used.reverse();
+  const k = used.length;
+  const per = v => round(v / k);
+
+  // o que cabe no cartão num mês típico
+  const income = round((settings.incomeRules || []).reduce((a, r) => a + (Number(r.amount) || 0), 0));
+  const cardIds = new Set((settings.cards || []).map(x => x.id));
+  const fixedOut = round((settings.fixed || []).filter(f => !cardIds.has(f.pay)).reduce((a, f) => a + (Number(f.value) || 0), 0));
+  const room = round(income - fixedOut);
+  const series = used.map(s => s.varSpent);
+  const cardAvg = per(series.reduce((a, b) => a + b, 0));
+  const gap = round(room - cardAvg);
+
+  // por rubrica, do maior para o menor
+  const cats = (settings.categories || []).map(cat => {
+    const ser = used.map(s => (s.rows.find(r => r.name === cat.name) || { varSpent: 0 }).varSpent);
+    return { name: cat.name, essential: !!cat.essential, fixed: !!cat.fixed, series: ser, avg: per(ser.reduce((a, b) => a + b, 0)) };
+  }).filter(x => x.avg > 0).sort((a, b) => b.avg - a.avg);
+  for (const x of cats) x.share = cardAvg > 0 ? x.avg / cardAvg : 0;
+
+  // os gastos de verdade dos ciclos (sem fixos, sem ignorados, sem estornos)
+  const spent = used.flatMap(s => s.txs.filter(t => t.cat !== IGNORE && !t.isFixed && Number(t.amount) > 0));
+  const stat = list => {
+    const tot = list.reduce((a, t) => a + Number(t.amount), 0);
+    return { total: per(tot), count: Math.round(list.length / k * 10) / 10, ticket: list.length ? round(tot / list.length) : 0 };
+  };
+  const deliv = spent.filter(t => RX_DELIVERY.test(t.title) && !/club/i.test(t.title));
+  const rides = spent.filter(t => RX_RIDE.test(t.title) && !RX_NOT_RIDE.test(t.title));
+  const short = rides.filter(t => Number(t.amount) < 15);
+  const out = spent.filter(t => t.cat === 'Alimentação' && !deliv.includes(t) && !/club/i.test(t.title));
+  const market = spent.filter(t => t.cat === 'Mercado');
+  const pixc = spent.filter(t => RX_PIXCRED.test(t.title));
+
+  // cada hábito: média por ciclo, frequência e ticket; a meta e quanto ela economiza
+  const habits = [];
+  const D = stat(deliv), R = stat(rides), S = stat(short), O = stat(out), M = stat(market);
+  if (D.total > 0) habits.push({ key: 'delivery', icon: 'fork', cat: 'Alimentação', name: 'Delivery', ...D, unit: 'pedidos',
+    goal: 'no máximo 3 pedidos por mês', save: round(Math.max(0, D.total - 3 * D.ticket)) });
+  if (R.total > 0) habits.push({ key: 'corridas', icon: 'car', cat: 'Transporte', name: 'Uber e 99', ...R, unit: 'corridas', shortCount: S.count, shortTotal: S.total,
+    goal: 'trocar 2 de cada 3 corridas curtas (até R$ 15) por caminhada, bike ou patinete', save: round(S.total * 2 / 3) });
+  if (O.total > 0) habits.push({ key: 'comerfora', icon: 'fork', cat: 'Alimentação', name: 'Comer fora (RU, café, lanche)', ...O, unit: 'vezes',
+    goal: 'cortar 1 de cada 3: lanche e café de casa', save: round(O.total / 3) });
+  if (M.total > 0) habits.push({ key: 'mercado', icon: 'cart', cat: 'Mercado', name: 'Mercado', ...M, unit: 'idas',
+    goal: '1 compra grande por semana, com lista: menos idas, menos extras', save: round(M.total * 0.15) });
+  const sub = subscriptions({ txs, rules, settings, cycle: cycleFor(today, closing), today });
+  if (sub.items.length) {
+    const nCancel = sub.items.filter(x => x.cancel).length;
+    habits.push({ key: 'assinaturas', icon: 'repeat', cat: null, name: 'Assinaturas', total: round(sub.month + sub.saved), count: sub.items.length, ticket: 0, unit: 'cobranças',
+      goal: nCancel ? `${nCancel} marcada${nCancel > 1 ? 's' : ''} para cancelar` : 'marque as que vai cancelar', save: sub.saved, link: 'assinaturas' });
+  }
+  habits.sort((a, b) => b.save - a.save);
+  const P = stat(pixc);
+  const transfers = used.map(s => round(s.txs.filter(t => t.transfer).reduce((a, t) => a + Number(t.amount), 0)));
+  const alerts = [];
+  const tN = transfers.filter(v => v > 0).length;
+  if (tN) alerts.push({ key: 'rolagem', count: tN, amount: round(transfers.reduce((a, b) => a + b, 0)) });
+  if (P.total > 0) alerts.push({ key: 'pixcred', count: P.count, amount: P.total });
+
+  const saveTotal = round(habits.reduce((a, h) => a + h.save, 0));
+  // quanto cada rubrica pode cortar (soma das metas dos hábitos dela)
+  for (const x of cats) x.cut = round(habits.filter(h => h.cat === x.name).reduce((a, h) => a + h.save, 0));
+  return { cycles: used.map(s => s.cycle), k, series, income, fixedOut, room, cardAvg, gap, cats, habits, alerts, saveTotal, after: round(gap + saveTotal), transfers };
+}
