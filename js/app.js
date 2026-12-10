@@ -1,5 +1,5 @@
-import * as L from './logic.js?v=20261210i';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261210i';
+import * as L from './logic.js?v=20261210j';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261210j';
 
 const $app = document.getElementById('app');
 const $toast = document.getElementById('toast');
@@ -434,7 +434,7 @@ function viewHome(s) {
   const prevOver = weekReview(s);
   return `${pageHead('Hoje', sub)}
     ${lastBatchNotice()}
-    ${hojeHero()}
+    ${hojeHero({ actsOnly: true })}
     ${pendencias(s)}
     ${(() => { const c = state.settings.cards.find(c => !c.primary && !c.closing && state.txs.some(t => (t.source || 'nubank') === c.id)); return c ? `<div class="notice"><span>Informe o dia em que a fatura do ${esc(c.name)} fecha. Sem ele, as compras do ${esc(c.name)} entram pela data da compra e podem cair no mês errado.</span><button class="btn small" data-act="view" data-v="ajustes">Ajustes</button></div>` : ''; })()}
     ${s.income <= 0 ? `<div class="notice info"><span>Informe suas entradas para o app calcular o limite do mês.</span><button class="btn small" data-act="view" data-v="mes">Entradas</button></div>` : ''}
@@ -609,7 +609,6 @@ function homeNumbers(s) {
   dues.sort((a, b) => a.due.localeCompare(b.due));
   const nd = dues[0];
   const cards = [
-    (() => { const h = horizon(); return k(`Livre até ${L.ddmm(h.end)}`, s.income > 0 ? (h.free >= 0 && !state.priv ? '+' : '') + signed(h.free) : '—', '', h.extended ? `${esc(h.mName.toLowerCase())} + ${esc(h.nxName.toLowerCase())}, já separado o que tem dono ›` : 'já separado o que tem dono ›', s.income > 0 ? (h.free < 0 ? 'neg' : 'pos') : '', 'data-act="view" data-v="mes" aria-label="Ver o plano"'); })(),
     k('Próxima entrada', next ? money(next.amount) : '—', '', next ? `${esc(next.name.toLowerCase())} · ${L.weekdayShort(next.date)} ${L.ddmm(next.date)}` : 'todas recebidas', next ? 'pos' : ''),
     k('Próxima fatura', nd ? money(nd.total) : '—', nd && nd.closed ? `<span class="paybtn">${icon('check', 14, 2.4)}Já paguei</span>` : '', nd ? `${esc(nd.name)} · vence ${L.weekdayShort(nd.due)} ${L.ddmm(nd.due)}${nd.closed ? '' : ' (aberta)'}` : 'nenhuma a pagar', '',
       nd && nd.closed ? `data-act="inv-paid" data-k="${esc(nd.key)}" data-n="${esc(nd.name)}" data-v="${nd.total}" aria-label="Marcar a fatura do ${esc(nd.name)} como paga"` : ''),
@@ -808,6 +807,7 @@ function viewMes() {
   const onCard = plan.all.filter(b => b.onCard && !b.auto);   // as parcelas detectadas ficam em Compromissos do cartão
 
   return `${pageHead('Plano', '', headActions())}
+    ${hojeHero({ heroOnly: true })}
     ${planTimeline()}
     <div class="cycle">
       <button class="icon-btn sm" data-act="month" data-d="-1" aria-label="Mês anterior">‹</button>
@@ -1150,7 +1150,7 @@ function horizon() {
     .filter(b => !(sc.fixedItems.find(f => f.index === b.index) || {}).paid).sort((a, b) => b.value - a.value)[0] || null;
   return { sc, carry, left, nx, extended, free, end, guard, mName: monthName(ym), nxName: monthName(L.monthOfCycle(nx.cycle)) };
 }
-function hojeHero() {
+function hojeHero({ actsOnly = false, heroOnly = false } = {}) {
   const h = horizon(), sc = h.sc;
   if (!(sc.income > 0)) return '';
   const t = today();
@@ -1181,15 +1181,15 @@ function hojeHero() {
   else if (h.guard) acts.push([`Separar ${money(h.guard.value)}`, `para "${esc(h.guard.name)}"`]);
   else if (soon[0]) acts.push([`Próxima entrada: ${esc(soon[0].name)} em ${L.ddmm(soon[0].date)}`, money(soon[0].amount)]);
 
+  const actsHtml = acts.length ? `<section class="card hj-acts" aria-labelledby="hj-a"><h2 id="hj-a">Faça agora</h2>
+    ${acts.slice(0, 3).map(([a, b], i) => `<div class="hj-act"><span class="n">${i + 1}</span><div><b>${a}</b><small>${b}</small></div></div>`).join('')}
+  </section>` : '';
+  if (actsOnly) return actsHtml;
   return `<section class="hj-hero ${bad ? 'bad' : h.free < perDay * 7 ? 'warn' : 'good'}" aria-label="Como está o mês">
     <span class="kl">${bad ? 'O mês não fecha' : `Livre até ${L.ddmm(h.end)}`}</span>
     <p class="big">${bad ? `Faltam <b>${money(-h.free)}</b> até ${L.ddmm(h.end)}, mesmo sem gastar mais nada` : `<b>${money(h.free)}</b> para gastar · ${money(perWeek)} por semana`}</p>
     <p class="why"><b>Por quê:</b> ${why.join(' ')}</p>
-    <button class="hj-link" data-act="view" data-v="mes">Ver a conta no Plano ›</button>
-  </section>
-  ${acts.length ? `<section class="card hj-acts" aria-labelledby="hj-a"><h2 id="hj-a">Faça agora</h2>
-    ${acts.slice(0, 3).map(([a, b], i) => `<div class="hj-act"><span class="n">${i + 1}</span><div><b>${a}</b><small>${b}</small></div></div>`).join('')}
-  </section>` : ''}`;
+  </section>${heroOnly ? '' : actsHtml}`;
 }
 
 // ----- Raio-x: o mês fecha? onde vai o dinheiro? onde cortar? -----
@@ -2221,7 +2221,7 @@ function pickFile() {
     if (f.size > 15e6) return toast('Arquivo grande demais para uma fatura.');
     let text;
     try {
-      if (/\.xlsx$/i.test(f.name)) { const X = await import('./xlsx.js?v=20261210i'); text = await X.xlsxToCSV(await f.arrayBuffer()); }
+      if (/\.xlsx$/i.test(f.name)) { const X = await import('./xlsx.js?v=20261210j'); text = await X.xlsxToCSV(await f.arrayBuffer()); }
       else if (/\.xls$/i.test(f.name)) return toast('Arquivo .xls antigo: abra no Excel e salve como .xlsx ou CSV.');
       else text = await f.text();
     } catch (err) { return toast('Não consegui ler o arquivo: ' + (err.message || err)); }
