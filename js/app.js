@@ -1,5 +1,5 @@
-import * as L from './logic.js?v=20261210c';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261210c';
+import * as L from './logic.js?v=20261210d';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261210d';
 
 const $app = document.getElementById('app');
 const $toast = document.getElementById('toast');
@@ -578,6 +578,9 @@ function carryOf(s) {
   if (!s.isCurrent) return null;
   const p = summary(L.shiftCycle(s.cycle.start, -1, card().closing || 1));
   if (!(p.income > 0) || p.result >= 0) return null;
+  // mês zero: o que faltou antes dele não é carregado (recomeço)
+  const zero = state.settings.zeroMonth;
+  if (zero && L.monthOfCycle(p.cycle) < zero) return null;
   return { value: p.result, name: monthName(L.monthOfCycle(p.cycle)) };
 }
 function homeNumbers(s) {
@@ -2075,7 +2078,7 @@ function pickFile() {
     if (f.size > 15e6) return toast('Arquivo grande demais para uma fatura.');
     let text;
     try {
-      if (/\.xlsx$/i.test(f.name)) { const X = await import('./xlsx.js?v=20261210c'); text = await X.xlsxToCSV(await f.arrayBuffer()); }
+      if (/\.xlsx$/i.test(f.name)) { const X = await import('./xlsx.js?v=20261210d'); text = await X.xlsxToCSV(await f.arrayBuffer()); }
       else if (/\.xls$/i.test(f.name)) return toast('Arquivo .xls antigo: abra no Excel e salve como .xlsx ou CSV.');
       else text = await f.text();
     } catch (err) { return toast('Não consegui ler o arquivo: ' + (err.message || err)); }

@@ -131,6 +131,7 @@ export function withDefaults(saved) {
   if (!Array.isArray(s.oneOff)) s.oneOff = [];
   if (!Array.isArray(s.cancelSubs)) s.cancelSubs = [];
   if (!Array.isArray(s.paidInvoices)) s.paidInvoices = [];
+  if (!/^\d{4}-\d{2}$/.test(String(s.zeroMonth || ''))) s.zeroMonth = null;   // mês zero: recomeço, sem herdar o que faltou antes
   // rubricas essenciais (o mínimo do modo contenção): por padrão Mercado e Transporte
   s.categories = (s.categories || []).map(c => (c.essential == null ? { ...c, essential: /^(mercado|transporte)$/i.test(normalize(c.name)) } : c));
   return s;
@@ -1168,7 +1169,8 @@ export function raioX({ txs, rules, settings, incomes = [], today, n = 5 }) {
   // o que cabe no cartão num mês típico
   const income = round((settings.incomeRules || []).reduce((a, r) => a + (Number(r.amount) || 0), 0));
   const cardIds = new Set((settings.cards || []).map(x => x.id));
-  const fixedOut = round((settings.fixed || []).filter(f => !cardIds.has(f.pay)).reduce((a, f) => a + (Number(f.value) || 0), 0));
+  // só as contas de todo mês (as com prazo, como guardar para uma fatura, não são o "mês normal")
+  const fixedOut = round((settings.fixed || []).filter(f => !cardIds.has(f.pay) && !(f.parcels && Number(f.parcels.total))).reduce((a, f) => a + (Number(f.value) || 0), 0));
   const room = round(income - fixedOut);
   const series = used.map(s => s.varSpent);
   const cardAvg = per(series.reduce((a, b) => a + b, 0));
