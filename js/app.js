@@ -1,5 +1,5 @@
-import * as L from './logic.js?v=20261210a';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261210a';
+import * as L from './logic.js?v=20261210b';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261210b';
 
 const $app = document.getElementById('app');
 const $toast = document.getElementById('toast');
@@ -484,7 +484,9 @@ function cardFocus(s, id) {
       <div class="splitlim three">
         <div><small>Nesta semana</small><b>${money(wk)}</b></div>
         <div><small>Parcelas nesta fatura</small><b>${money(parc)}</b></div>
-        <div><small>${i.prev.unpaid && i.prev.total > 0 ? `Fatura anterior · vence ${L.ddmm(i.prev.due)}` : 'Fatura anterior'}</small><b>${i.prev.total > 0 ? money(i.prev.total) : '—'}</b></div>
+        <div><small>${i.prev.unpaid && i.prev.total > 0 ? `Fatura anterior · vence ${L.ddmm(i.prev.due)}` : i.prev.paid ? 'Fatura anterior · paga' : 'Fatura anterior'}</small><b>${i.prev.total > 0 ? money(i.prev.total) : '—'}</b>
+          ${i.prev.total > 0 && today() <= i.prev.due ? (i.prev.unpaid ? `<button class="btn small" data-act="inv-paid" data-k="${esc(i.prev.key)}" data-n="${esc(c.name)}" data-v="${i.prev.total}">Já paguei</button>`
+            : i.prev.paidManual ? `<button class="btn small ghost" data-act="inv-unpaid" data-k="${esc(i.prev.key)}">Desfazer</button>` : '') : ''}</div>
       </div>
     </section>
     <div class="cols">
@@ -588,7 +590,7 @@ function homeNumbers(s) {
   const invs = L.cardInvoices(state.settings, state.txs, state.rules, today());
   const dues = [];
   for (const i of invs) {
-    if (i.prev.unpaid && i.prev.total > 0) dues.push({ name: i.card.name, total: i.prev.total, due: i.prev.due, closed: true });
+    if (i.prev.unpaid && i.prev.total > 0) dues.push({ name: i.card.name, total: i.prev.total, due: i.prev.due, closed: true, key: i.prev.key });
     if (i.total > 0) dues.push({ name: i.card.name, total: i.total, due: i.due, closed: false });
   }
   dues.sort((a, b) => a.due.localeCompare(b.due));
@@ -596,7 +598,8 @@ function homeNumbers(s) {
   const cards = [
     k('Saldo previsto do mês', s.income > 0 ? (sobra >= 0 && !state.priv ? '+' : '') + signed(sobra) : '—', '', carry ? `já com ${signed(carry.value)} de ${esc(carry.name.toLowerCase())} ›` : 'se não gastar mais nada ›', sCls, 'data-act="view" data-v="mes" aria-label="Ver o mês"'),
     k('Próxima entrada', next ? money(next.amount) : '—', '', next ? `${esc(next.name.toLowerCase())} · ${L.weekdayShort(next.date)} ${L.ddmm(next.date)}` : 'todas recebidas', next ? 'pos' : ''),
-    k('Próxima fatura', nd ? money(nd.total) : '—', '', nd ? `${esc(nd.name)} · vence ${L.weekdayShort(nd.due)} ${L.ddmm(nd.due)}${nd.closed ? '' : ' (aberta)'}` : 'nenhuma a pagar'),
+    k('Próxima fatura', nd ? money(nd.total) : '—', nd && nd.closed ? `<span class="paybtn">${icon('check', 14, 2.4)}Já paguei</span>` : '', nd ? `${esc(nd.name)} · vence ${L.weekdayShort(nd.due)} ${L.ddmm(nd.due)}${nd.closed ? '' : ' (aberta)'}` : 'nenhuma a pagar', '',
+      nd && nd.closed ? `data-act="inv-paid" data-k="${esc(nd.key)}" data-n="${esc(nd.name)}" data-v="${nd.total}" aria-label="Marcar a fatura do ${esc(nd.name)} como paga"` : ''),
   ].join('');
   return `<div class="only-desk"><section class="kgrid" aria-label="Resumo">${weekHero(s)}${cards}</section></div>
     <div class="only-mob" style="display:flex;flex-direction:column;gap:14px">${weekHero(s)}<section class="mini3" aria-label="Resumo do mês">${cards}</section></div>`;
@@ -1812,6 +1815,12 @@ document.addEventListener('click', async e => {
     case 'home-card': state.homeCard = el.dataset.v; { const y = window.scrollY; render(); window.scrollTo(0, y); } return;
     case 'home-tab': state.homeTab = el.dataset.v; { const y = window.scrollY; render(); window.scrollTo(0, y); } return;
     case 'balance': return balanceSheet();
+    case 'inv-paid': return invPaidSheet(el.dataset.k, el.dataset.n, Number(el.dataset.v));
+    case 'inv-unpaid': {
+      const list = (state.settings.paidInvoices || []).filter(x => x !== el.dataset.k);
+      if (await saveSettings({ ...state.settings, paidInvoices: list })) { const y = window.scrollY; render(); window.scrollTo(0, y); toast('Fatura voltou a ficar em aberto.'); }
+      return;
+    }
     case 'teto-info': return tetoSheet();
     case 'lock-on': return enableLock();
     case 'lock-off': setLockCfg(null); render(); return toast('Face ID desativado neste aparelho.');
@@ -2049,7 +2058,7 @@ function pickFile() {
     if (f.size > 15e6) return toast('Arquivo grande demais para uma fatura.');
     let text;
     try {
-      if (/\.xlsx$/i.test(f.name)) { const X = await import('./xlsx.js?v=20261210a'); text = await X.xlsxToCSV(await f.arrayBuffer()); }
+      if (/\.xlsx$/i.test(f.name)) { const X = await import('./xlsx.js?v=20261210b'); text = await X.xlsxToCSV(await f.arrayBuffer()); }
       else if (/\.xls$/i.test(f.name)) return toast('Arquivo .xls antigo: abra no Excel e salve como .xlsx ou CSV.');
       else text = await f.text();
     } catch (err) { return toast('Não consegui ler o arquivo: ' + (err.message || err)); }
@@ -2428,6 +2437,19 @@ function menuSheet() {
       close(); go(b.dataset.go);
     }));
     sh.$$('[data-th]').forEach(b => b.addEventListener('click', () => { close(); setTheme(b.dataset.th); }));
+  });
+}
+
+// ----- Fatura paga -----
+function invPaidSheet(key, name, total) {
+  const html = `<h2>Fatura do ${esc(name)} paga?</h2>
+    <div class="meta">${money(total)}. Ela sai de "Próxima fatura" e da agenda do dinheiro. Quando você enviar a fatura seguinte, o pagamento aparece nela e o app confirma sozinho.</div>
+    <div class="actions"><button class="btn ghost grow" data-close>Cancelar</button><button class="btn primary grow" data-ok>Já paguei</button></div>`;
+  openSheet(html, (sh, close) => {
+    sh.$('[data-ok]').addEventListener('click', async () => {
+      const list = [...new Set([...(state.settings.paidInvoices || []), key])];
+      if (await saveSettings({ ...state.settings, paidInvoices: list })) { close(); render(); toast('Fatura marcada como paga.'); }
+    });
   });
 }
 

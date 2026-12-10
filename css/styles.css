@@ -783,3 +783,4 @@ svg text.halo { paint-order: stroke; stroke: var(--surface); stroke-width: 4px; 
 .rx-hab .save { font-weight: 700; color: var(--ok); }
 .rx-plan .rx-prog { height: 12px; border-radius: 6px; background: var(--seg); overflow: hidden; margin: 14px 0 6px; }
 .rx-plan .rx-prog i { display: block; height: 100%; background: var(--ok-fill); border-radius: 6px; }
+.paybtn { display: inline-flex; align-items: center; gap: 5px; align-self: flex-start; margin: 6px 0 2px; font-size: 12.5px; font-weight: 700; padding: 5px 10px; border-radius: 999px; background: var(--ok-soft); color: var(--ok); border: 1px solid var(--ok-line); }

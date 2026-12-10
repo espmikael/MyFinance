@@ -130,6 +130,7 @@ export function withDefaults(saved) {
   if (s.varLimit != null && !(Number(s.varLimit) >= 0)) s.varLimit = null;
   if (!Array.isArray(s.oneOff)) s.oneOff = [];
   if (!Array.isArray(s.cancelSubs)) s.cancelSubs = [];
+  if (!Array.isArray(s.paidInvoices)) s.paidInvoices = [];
   // rubricas essenciais (o mínimo do modo contenção): por padrão Mercado e Transporte
   s.categories = (s.categories || []).map(c => (c.essential == null ? { ...c, essential: /^(mercado|transporte)$/i.test(normalize(c.name)) } : c));
   return s;
@@ -943,6 +944,8 @@ export function monthPlan({ settings, txs, rules, incomes, ym }) {
 }
 
 // Fatura aberta de cada cartão.
+const PAY_RE = /pagamento recebido|pagamento de fatura|pagamento efetuado/i;
+export const invoiceKey = (cardId, cycle) => `${cardId}|${cycle.start}`;
 export function cardInvoices(settings, txs, rules, today) {
   const prim = primaryCard(settings);
   return settings.cards.map(c => {
@@ -955,11 +958,20 @@ export function cardInvoices(settings, txs, rules, today) {
       .reduce((a, t) => a + Number(t.amount), 0));
     const prev = shiftCycle(cycle.start, -1, closing);
     const prevDue = dueDateFor(prev, { closing, due: (conf ? c.due : prim.due) || 10 });
+    // fatura anterior paga: marcada à mão, ou um "pagamento recebido" entre o fechamento e alguns dias após o vencimento
+    // que cubra quase todo o valor
+    const prevTotal = sumOf(prev);
+    const key = invoiceKey(c.id, prev);
+    const paidIn = round(-txs.filter(t => (t.source || 'nubank') === c.id && Number(t.amount) < 0 && PAY_RE.test(String(t.title || ''))
+      && t.date > prev.end && t.date <= addDays(prevDue, 5)).reduce((a, t) => a + Number(t.amount), 0));
+    const paidManual = (settings.paidInvoices || []).includes(key);
+    const paidAuto = prevTotal > 0 && paidIn >= prevTotal * 0.95;
+    const paid = paidManual || paidAuto;
     return {
       card: c, configured: conf, cycle, due, total: sumOf(cycle),
       len: daysBetween(cycle.start, cycle.end) + 1, elapsed: daysBetween(cycle.start, today) + 1,
       daysToClose: daysBetween(today, cycle.end) + 1,
-      prev: { cycle: prev, due: prevDue, total: sumOf(prev), unpaid: today <= prevDue },
+      prev: { cycle: prev, due: prevDue, total: prevTotal, key, paid, paidAuto, paidManual, paidIn, unpaid: today <= prevDue && !paid },
     };
   });
 }
