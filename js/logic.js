@@ -714,6 +714,8 @@ function recurringIn(txs, rules, settings, cycle) {
     const k = keyOf(t);
     if (curBy[k].length !== 1) continue;
     const near = x => Math.abs(Number(x.amount) - Number(t.amount)) <= Math.max(2, Number(t.amount) * 0.15);
+    // assinatura cobra uma vez por ciclo: loja que aparece 3+ vezes em algum ciclo é consumo (RU, mercado, Uber)
+    if (prevBy.some(m => m[k] && m[k].length >= 3)) continue;
     const hits = prevBy.filter(m => m[k] && m[k].length <= 2 && m[k].some(near)).length;
     if (hits >= 2) kind.set(txKey(t), 'assinatura');
   }
