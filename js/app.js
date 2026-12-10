@@ -1,5 +1,5 @@
-import * as L from './logic.js?v=20261210e';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261210e';
+import * as L from './logic.js?v=20261210f';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261210f';
 
 const $app = document.getElementById('app');
 const $toast = document.getElementById('toast');
@@ -780,7 +780,10 @@ function viewMes() {
   const fx = m.fixedItems;
   const paidN = fx.filter(f => f.paid).length;
   const payName = p => ({ pix: 'Pix', boleto: 'Boleto', debito: 'Débito', dinheiro: 'Dinheiro' }[p] || 'Pix');
-  const fxRows = fx.map(f => {
+  // a pagar em cima (por vencimento), pagas embaixo
+  const dayOf = f => Number((bills.find(x => x.index === f.index) || {}).day) || 99;
+  const fxSorted = [...fx].sort((a, b) => (a.paid - b.paid) || (dayOf(a) - dayOf(b)));
+  const fxRows = fxSorted.map(f => {
     const b = bills.find(x => x.index === f.index) || {};
     const extra = b.parcel ? `parcela ${b.parcel.n} de ${b.parcel.total}` : b.kind === 'estimate' ? ((b.history || []).length > 1 ? `${b.basis === 'max' ? 'maior' : 'média'} de ${b.history.length} meses` : 'valor informado') : '';
     const sub = [f.category || 'sem rubrica', payName(b.pay), b.day ? `dia ${b.day}` : '', extra].filter(Boolean).map(esc).join(' · ');
@@ -2078,7 +2081,7 @@ function pickFile() {
     if (f.size > 15e6) return toast('Arquivo grande demais para uma fatura.');
     let text;
     try {
-      if (/\.xlsx$/i.test(f.name)) { const X = await import('./xlsx.js?v=20261210e'); text = await X.xlsxToCSV(await f.arrayBuffer()); }
+      if (/\.xlsx$/i.test(f.name)) { const X = await import('./xlsx.js?v=20261210f'); text = await X.xlsxToCSV(await f.arrayBuffer()); }
       else if (/\.xls$/i.test(f.name)) return toast('Arquivo .xls antigo: abra no Excel e salve como .xlsx ou CSV.');
       else text = await f.text();
     } catch (err) { return toast('Não consegui ler o arquivo: ' + (err.message || err)); }
