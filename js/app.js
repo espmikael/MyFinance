@@ -1,5 +1,5 @@
-import * as L from './logic.js?v=20261210b';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261210b';
+import * as L from './logic.js?v=20261210c';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261210c';
 
 const $app = document.getElementById('app');
 const $toast = document.getElementById('toast');
@@ -1129,11 +1129,14 @@ const cycLbl = c => `${L.MONTHS_SHORT[+c.start.slice(5, 7) - 1]}`;
 function raioxCard() {
   const r = rx();
   if (!r || r.income <= 0) return '';
-  const bad = r.gap < 0;
+  const sc = summary(curCycle());
+  const carry = carryOf(sc);
+  const left = sc.balance + (carry ? carry.value : 0);
+  const bad = left < 0;
   return `<button class="rx-strip ${bad ? 'bad' : 'good'}" data-act="view" data-v="raiox">
     <span class="rx-ic">${icon(bad ? 'warn' : 'check', 18)}</span>
-    <span class="rx-t"><b>${bad ? `Seu mês não fecha: faltam ${money(-r.gap)}` : `Seu mês fecha: sobram ${money(r.gap)}`}</b>
-    <small>${bad ? `Dá para cortar ${money(r.saveTotal)} por mês. Veja onde` : 'Veja onde vai o seu dinheiro'}</small></span>
+    <span class="rx-t"><b>Raio-x: ${r.saveTotal > 0 ? `dá para cortar ${money(r.saveTotal)} por mês` : 'onde vai o seu dinheiro'}</b>
+    <small>${bad ? `${esc(monthName(L.monthOfCycle(sc.cycle)))} não fecha. Veja de onde tirar` : 'Veja onde vai o seu dinheiro e onde cortar'}</small></span>
     <span class="end">›</span></button>`;
 }
 
@@ -1141,19 +1144,32 @@ function viewRaiox() {
   const r = rx();
   if (!r) return `${pageHead('Raio-x', 'onde vai o seu dinheiro')}<p class="help">Envie pelo menos uma fatura fechada para o raio-x aparecer.</p>`;
   const first = r.cycles[0], last = r.cycles[r.cycles.length - 1];
-  const sub = `média dos últimos ${r.k} ciclos · ${L.dayMonth(first.start)} a ${L.dayMonth(last.end)}`;
-  const bad = r.gap < 0;
+  const sub = `o mês de agora e os seus padrões dos últimos ${r.k} ciclos (${L.dayMonth(first.start)} a ${L.dayMonth(last.end)})`;
 
-  // 1) o mês fecha?
-  const hero = `<section class="rx-hero ${bad ? 'bad' : 'good'}">
-    <span class="kl">Seu mês fecha?</span>
-    <div class="big">${bad ? 'Não. Faltam' : 'Sim. Sobram'} <b>${money(Math.abs(r.gap))}</b> por mês</div>
-    ${r.income > 0 ? `<div class="rx-eq">
-      <div><span>Entradas</span><b>${money(r.income)}</b></div><i>−</i>
-      <div><span>Contas fora do cartão</span><b>${money(r.fixedOut)}</b></div><i>=</i>
-      <div><span>Cabe no cartão</span><b>${money(r.room)}</b></div>
-      <div class="vs"><span>Seu cartão, em média</span><b>${money(r.cardAvg)}</b></div>
-    </div>` : `<p class="help">Informe suas entradas em <b>Mês</b> para saber se o mês fecha.</p>`}
+  // 1) o mês vigente: os mesmos números do Início (entradas − contas − o que faltou no mês anterior − cartão)
+  const sc = summary(curCycle());
+  const carry = carryOf(sc);
+  const mName = monthName(L.monthOfCycle(sc.cycle));
+  const due = L.dueDateFor(sc.cycle, card());
+  const room = Math.round((sc.income - sc.fixedCost + (carry ? carry.value : 0)) * 100) / 100;
+  const nowLeft = Math.round((sc.balance + (carry ? carry.value : 0)) * 100) / 100;     // se não gastar mais nada
+  const projLeft = Math.round((room - sc.varProjected) * 100) / 100;                      // se seguir no ritmo
+  const pend = sc.commits ? sc.commits.pendingTotal : 0;
+  const weeksLeft = Math.max(1, sc.daysLeft / 7);
+  const bad = nowLeft < 0;
+  const hero = `<section class="rx-hero ${bad ? 'bad' : projLeft < 0 ? 'warn' : 'good'}">
+    <span class="kl">${esc(mName)} · fatura que vence ${L.ddmm(due)}</span>
+    ${sc.income > 0 ? `<div class="big">${bad ? `Não fecha. Faltam <b>${money(-nowLeft)}</b>` : `Ainda cabem <b>${money(nowLeft)}</b>`}
+      <small>${bad ? 'mesmo sem gastar mais nada até ' + L.dayMonth(sc.cycle.end) : `até ${L.dayMonth(sc.cycle.end)} · ${money(nowLeft / weeksLeft)} por semana`}</small></div>
+    <div class="rx-eq">
+      <div><span>Entradas de ${esc(mName.toLowerCase())}</span><b>${money(sc.income)}</b></div><i>−</i>
+      <div><span>Contas fora do cartão</span><b>${money(sc.fixedCost)}</b></div>
+      ${carry ? `<i>−</i><div><span>Faltou em ${esc(carry.name.toLowerCase())}</span><b class="neg">${money(-carry.value)}</b></div>` : ''}<i>=</i>
+      <div><span>Cabe no cartão</span><b>${money(room)}</b></div>
+      <div class="vs"><span>Cartão até agora${pend > 0 ? ` + ${money(pend)} de parcelas e assinaturas que ainda vêm` : ''}</span><b>${money(sc.varSpent + pend)}</b></div>
+      ${sc.isCurrent && sc.daysLeft > 0 ? `<div class="vs"><span>No ritmo de agora, a fatura fecha em ${money(sc.varProjected)}</span><b class="${projLeft < 0 ? 'neg' : 'pos'}">${projLeft < 0 ? 'faltam ' + money(-projLeft) : 'sobram ' + money(projLeft)}</b></div>` : ''}
+    </div>` : `<div class="big">Informe suas entradas</div><p class="help">Em <b>Mês</b>, cadastre vintena e salário para o raio-x calcular o mês.</p>`}
+    ${r.income > 0 ? `<p class="rx-norm">Num mês normal (média dos últimos ${r.k} ciclos), ${r.gap < 0 ? `faltam <b>${money(-r.gap)}</b>` : `sobram <b>${money(r.gap)}</b>`}: entram ${money(r.income)}, saem ${money(r.fixedOut)} de contas e o cartão fica em ${money(r.cardAvg)}.</p>` : ''}
   </section>`;
 
   // 2) alertas (rolagem de fatura, pix no crédito)
@@ -1188,17 +1204,18 @@ function viewRaiox() {
     </section>`;
   }).join('');
 
-  // 5) se cumprir as metas
+  // 5) se cumprir as metas (num mês normal)
   const after = r.after;
-  const covered = bad ? Math.min(1, r.saveTotal / -r.gap) : 1;
+  const gapBad = r.gap < 0;
+  const covered = gapBad ? Math.min(1, r.saveTotal / -r.gap) : 1;
   const plan = `<section class="card rx-plan">
-    <div class="card-head"><h2>Se você cumprir as metas</h2></div>
+    <div class="card-head"><h2>Se você cumprir as metas</h2><span class="sub muted">num mês normal, todo mês</span></div>
     <div class="rx-eq small">
-      <div><span>${bad ? 'Falta hoje' : 'Sobra hoje'}</span><b class="${bad ? 'neg' : ''}">${money(Math.abs(r.gap))}</b></div><i>${bad ? '−' : '+'}</i>
+      <div><span>${gapBad ? 'Falta num mês normal' : 'Sobra num mês normal'}</span><b class="${gapBad ? 'neg' : ''}">${money(Math.abs(r.gap))}</b></div><i>${gapBad ? '−' : '+'}</i>
       <div><span>Economia das metas</span><b>${money(r.saveTotal)}</b></div><i>=</i>
       <div><span>${after < 0 ? 'Ainda falta' : 'Passa a sobrar'}</span><b class="${after < 0 ? 'neg' : 'pos'}">${money(Math.abs(after))}</b></div>
     </div>
-    ${bad ? `<div class="rx-prog" role="img" aria-label="As metas cobrem ${pct(covered)} do que falta"><i style="width:${(covered * 100).toFixed(0)}%"></i></div>
+    ${gapBad ? `<div class="rx-prog" role="img" aria-label="As metas cobrem ${pct(covered)} do que falta"><i style="width:${(covered * 100).toFixed(0)}%"></i></div>
     <p class="help">As metas cobrem <b>${pct(covered)}</b> do que falta.${after < 0 ? ' O resto precisa vir de outro corte (assinaturas, compras parceladas) ou de entrada extra.' : ''}</p>` : ''}
   </section>`;
 
@@ -2058,7 +2075,7 @@ function pickFile() {
     if (f.size > 15e6) return toast('Arquivo grande demais para uma fatura.');
     let text;
     try {
-      if (/\.xlsx$/i.test(f.name)) { const X = await import('./xlsx.js?v=20261210b'); text = await X.xlsxToCSV(await f.arrayBuffer()); }
+      if (/\.xlsx$/i.test(f.name)) { const X = await import('./xlsx.js?v=20261210c'); text = await X.xlsxToCSV(await f.arrayBuffer()); }
       else if (/\.xls$/i.test(f.name)) return toast('Arquivo .xls antigo: abra no Excel e salve como .xlsx ou CSV.');
       else text = await f.text();
     } catch (err) { return toast('Não consegui ler o arquivo: ' + (err.message || err)); }
