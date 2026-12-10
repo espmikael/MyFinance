@@ -1,5 +1,5 @@
-import * as L from './logic.js?v=20261210p';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261210p';
+import * as L from './logic.js?v=20261210q';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261210q';
 
 const $app = document.getElementById('app');
 const $toast = document.getElementById('toast');
@@ -1215,26 +1215,26 @@ function proximosDias() {
   const ev = [];
   const h = horizon();
   for (const sm of [h.sc, h.nx]) {
-    for (const i of sm.incomeItems) if (!i.received && i.date >= t && i.date <= lim) ev.push({ d: i.date, n: i.name, v: i.amount, in: true, cat: null });
     const ym = L.monthOfCycle(sm.cycle);
+    for (const i of sm.incomeItems) if (!i.received && i.date >= t && i.date <= lim) ev.push({ d: i.date, n: i.name, v: i.amount, in: true, cat: null, act: i.extra ? `data-act="extra-edit" data-id="${i.id}"` : `data-act="income-rules" data-ym="${ym}"` });
     const bills = L.billsFor(state.settings, ym, state.txs, state.rules);
     for (const f of sm.fixedItems) {
       if (f.paid) continue;
       const b = bills.find(x => x.index === f.index) || {};
       const dim = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).getUTCDate();
       const d = b.day ? `${ym}-${String(Math.min(dim, b.day)).padStart(2, '0')}` : null;
-      if (d && d >= t && d <= lim) ev.push({ d, n: f.name, v: f.value, in: false, bill: true, cat: f.category });
+      if (d && d >= t && d <= lim) ev.push({ d, n: f.name, v: f.value, in: false, bill: true, cat: f.category, act: `data-act="bill-edit-ym" data-i="${f.index}" data-ym="${ym}"` });
     }
   }
-  for (const i of state.incomes || []) if (!i.rule_key && i.date >= t && i.date <= lim && !ev.some(e => e.in && e.d === i.date && e.n === i.name)) ev.push({ d: i.date, n: i.name, v: Number(i.amount), in: true });
+  for (const i of state.incomes || []) if (!i.rule_key && i.date >= t && i.date <= lim && !ev.some(e => e.in && e.d === i.date && e.n === i.name)) ev.push({ d: i.date, n: i.name, v: Number(i.amount), in: true, act: `data-act="extra-edit" data-id="${i.id}"` });
   for (const inv of L.cardInvoices(state.settings, state.txs, state.rules, t)) {
-    if (inv.prev.unpaid && inv.prev.total > 0 && inv.prev.due >= t && inv.prev.due <= lim) ev.push({ d: inv.prev.due, n: `Fatura ${inv.card.name}`, v: inv.prev.total, in: false });
-    if (inv.total > 0 && inv.due >= t && inv.due <= lim) ev.push({ d: inv.due, n: `Fatura ${inv.card.name} (ainda aberta)`, v: inv.total, in: false });
+    if (inv.prev.unpaid && inv.prev.total > 0 && inv.prev.due >= t && inv.prev.due <= lim) ev.push({ d: inv.prev.due, n: `Fatura ${inv.card.name}`, v: inv.prev.total, in: false, act: `data-act="view" data-v="gastos"` });
+    if (inv.total > 0 && inv.due >= t && inv.due <= lim) ev.push({ d: inv.due, n: `Fatura ${inv.card.name} (ainda aberta)`, v: inv.total, in: false, act: `data-act="view" data-v="gastos"` });
   }
   const seen = new Set();
   const rows = ev.filter(e => { const k = e.d + e.n; if (seen.has(k)) return false; seen.add(k); return true; })
     .sort((a, b) => a.d.localeCompare(b.d)).slice(0, 8)
-    .map(e => `<div class="pd-row">${e.cat ? catBadge(e.cat, 34) : `<span class="catb" style="--cc:${e.in ? 'var(--ok)' : 'var(--muted)'};width:34px;height:34px" aria-hidden="true">${icon(e.in ? 'coin' : 'doc', 18)}</span>`}<span class="nm"><b>${esc(e.n)}</b><small>${L.weekdayShort(e.d)}, ${L.ddmm(e.d)}</small></span><b class="${e.in ? 'pos' : ''}">${e.in ? '+' : '−'}${money(e.v)}</b></div>`).join('');
+    .map(e => `<button class="pd-row" ${e.act || ''}>${e.cat ? catBadge(e.cat, 34) : `<span class="catb" style="--cc:${e.in ? 'var(--ok)' : 'var(--muted)'};width:34px;height:34px" aria-hidden="true">${icon(e.in ? 'coin' : 'doc', 18)}</span>`}<span class="nm"><b>${esc(e.n)}</b><small>${L.weekdayShort(e.d)}, ${L.ddmm(e.d)}</small></span><b class="${e.in ? 'pos' : ''}">${e.in ? '+' : '−'}${money(e.v)}</b><span class="go" aria-hidden="true">›</span></button>`).join('');
   return `<section class="card pd" aria-labelledby="pd-h"><div class="card-head"><h2 id="pd-h">Pagar e receber</h2><span class="sub muted">próximos 21 dias</span></div>
     ${rows || '<p class="help">Nada a pagar ou receber nos próximos dias.</p>'}</section>`;
 }
@@ -2174,6 +2174,9 @@ document.addEventListener('click', async e => {
     case 'contas-month': state.contasMonth = L.ymAdd(state.contasMonth || L.monthOfCycle(curCycle()), Number(el.dataset.d)); return render();
     case 'bill-new': return billSheet(null, el.dataset.ym || state.month || defaultMonth(), el.dataset.kind || 'exact');
     case 'bill-edit': return billSheet(Number(el.dataset.i), state.month || defaultMonth());
+    case 'bill-edit-ym': state.month = el.dataset.ym; return billSheet(Number(el.dataset.i), el.dataset.ym);
+    case 'income-rules': return incomeEditSheet(el.dataset.ym);
+    case 'extra-edit': return extraIncomeSheet(state.incomes.find(i => i.id === Number(el.dataset.id)));
     case 'inc-rules': state.incomeMonth = el.dataset.ym; return go('entradas');
     case 'filter': state.filter = el.dataset.f; { const y = window.scrollY; render(); window.scrollTo(0, y); } return;
     case 'tx': return txSheet(Number(el.dataset.id));
@@ -2401,7 +2404,7 @@ function pickFile() {
     if (f.size > 15e6) return toast('Arquivo grande demais para uma fatura.');
     let text;
     try {
-      if (/\.xlsx$/i.test(f.name)) { const X = await import('./xlsx.js?v=20261210p'); text = await X.xlsxToCSV(await f.arrayBuffer()); }
+      if (/\.xlsx$/i.test(f.name)) { const X = await import('./xlsx.js?v=20261210q'); text = await X.xlsxToCSV(await f.arrayBuffer()); }
       else if (/\.xls$/i.test(f.name)) return toast('Arquivo .xls antigo: abra no Excel e salve como .xlsx ou CSV.');
       else text = await f.text();
     } catch (err) { return toast('Não consegui ler o arquivo: ' + (err.message || err)); }
@@ -2660,6 +2663,31 @@ function incomeEditSheet(ym) {
       sh.$$('input[data-i]').forEach(inp => { next.incomeRules[Number(inp.dataset.i)].amount = num(inp.value); });
       if (await saveSettings(next)) { close(); render(); toast('Entradas salvas.'); }
     });
+  });
+}
+
+// ----- Editar entrada avulsa (13º, terço de férias, freela) -----
+function extraIncomeSheet(it) {
+  if (!it) return toast('Entrada não encontrada.');
+  const html = `<h2>${esc(it.name)}</h2>
+    <div class="meta">Entrada avulsa. Ajuste quando souber o valor certo.</div>
+    <div class="field"><label for="xn">Nome</label><input class="input" id="xn" value="${esc(it.name)}"></div>
+    <div class="grid2">
+      <div class="field"><label for="xv">Valor</label><div class="money"><span>R$</span><input id="xv" inputmode="decimal" value="${fmtIn(it.amount)}"></div></div>
+      <div class="field"><label for="xd">Data</label><input class="input" id="xd" type="date" value="${it.date}"></div>
+    </div>
+    <div class="err" data-err></div>
+    <div class="actions"><button class="btn primary grow" data-save>Salvar</button><button class="btn ghost" data-del>Apagar</button><button class="btn ghost" data-close>Cancelar</button></div>`;
+  openSheet(html, (sh, close) => {
+    sh.$('[data-save]').addEventListener('click', async () => {
+      const amount = num(sh.$('#xv').value), name = sh.$('#xn').value.trim() || it.name, date = sh.$('#xd').value || it.date;
+      if (!(amount > 0)) { sh.$('[data-err]').textContent = 'Informe um valor maior que zero.'; return; }
+      const { error } = await sb.from('incomes').update({ amount, name, date }).eq('id', it.id);
+      if (error) { sh.$('[data-err]').textContent = 'Não salvou: ' + error.message; return; }
+      Object.assign(it, { amount, name, date });
+      close(); render(); toast('Entrada atualizada.');
+    });
+    sh.$('[data-del]').addEventListener('click', async () => { await undoIncome(it.id); close(); render(); });
   });
 }
 

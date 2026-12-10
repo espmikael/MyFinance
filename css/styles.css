@@ -877,3 +877,7 @@ svg.rt .ar { fill: var(--brand-soft); } svg.rt .ln { fill: none; stroke: var(--b
 
 .disp .warnpill { align-self: flex-start; margin: 4px 0 2px; font-size: 13px; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: #E5484D; color: #FFFFFF; }
 .disp .dbar.over i { background: #E5484D; }
+
+button.pd-row { width: 100%; background: none; border: 0; border-bottom: 1px solid var(--line-soft); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+button.pd-row:last-child { border-bottom: 0; } button.pd-row:hover .nm b { color: var(--brand-text); }
+.pd-row .go { flex: none; color: var(--muted); font-size: 18px; margin-left: -4px; }
