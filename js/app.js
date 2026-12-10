@@ -1,5 +1,5 @@
-import * as L from './logic.js?v=20261210n';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261210n';
+import * as L from './logic.js?v=20261210o';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261210o';
 
 const $app = document.getElementById('app');
 const $toast = document.getElementById('toast');
@@ -1184,15 +1184,16 @@ function podeGastar() {
       <span class="sub">${money(left / daysLeft)} por dia · até domingo, ${L.ddmm(wkEnd)}</span>
       <div class="dbar"><i style="width:${pctUsed.toFixed(0)}%"></i></div>
       <div class="dfoot"><span>usado ${money(spentWeek)}</span><span>de ${money(perWeek)}</span></div></section>`;
-  else main = `<section class="disp over"><span class="kl">Até domingo</span><b class="big">Só o básico</b>
-      <span class="sub">A semana passou ${money(-left)} do combinado (${money(perWeek)}). Segunda, ${L.ddmm(L.addDays(wkEnd, 1))}, libera ${money(nextWeek)}.</span>
-      <div class="dbar"><i style="width:100%"></i></div>
+  else main = `<section class="disp"><span class="kl">Disponível nesta semana</span><b class="big">${money(0)}</b>
+      <span class="warnpill">Passou ${money(-left)} do combinado</span>
+      <span class="sub">Segunda, ${L.ddmm(L.addDays(wkEnd, 1))}, libera ${money(nextWeek)} · até lá, só o básico</span>
+      <div class="dbar over"><i style="width:100%"></i></div>
       <div class="dfoot"><span>usado ${money(spentWeek)}</span><span>de ${money(perWeek)}</span></div></section>`;
   // próxima entrada e próxima fatura
   const ins = [...h.sc.incomeItems, ...h.nx.incomeItems].filter(i => !i.received && i.date >= t)
     .concat((state.incomes || []).filter(i => !i.rule_key && i.date >= t).map(i => ({ date: i.date, name: i.name, amount: Number(i.amount) })))
     .sort((a, b) => a.date.localeCompare(b.date));
-  const nIn = ins[0] ? { date: ins[0].date, amount: ins.filter(i => i.date === ins[0].date).reduce((a, i) => a + i.amount, 0), names: [...new Set(ins.filter(i => i.date === ins[0].date).map(i => i.name.split(/[,(]/)[0].trim().toLowerCase()))].join(' + ') } : null;
+  const nIn = ins[0] ? { date: ins[0].date, amount: ins.filter(i => i.date === ins[0].date).reduce((a, i) => a + i.amount, 0), names: [...new Set(ins.filter(i => i.date === ins[0].date).map(i => i.name.split(/[,(]/)[0].replace(/\s*sal[aá]rio$/i, '').trim().toLowerCase()))].join(' + ') } : null;
   const invs = L.cardInvoices(state.settings, state.txs, state.rules, t);
   const dues = [];
   for (const i of invs) {
@@ -2400,7 +2401,7 @@ function pickFile() {
     if (f.size > 15e6) return toast('Arquivo grande demais para uma fatura.');
     let text;
     try {
-      if (/\.xlsx$/i.test(f.name)) { const X = await import('./xlsx.js?v=20261210n'); text = await X.xlsxToCSV(await f.arrayBuffer()); }
+      if (/\.xlsx$/i.test(f.name)) { const X = await import('./xlsx.js?v=20261210o'); text = await X.xlsxToCSV(await f.arrayBuffer()); }
       else if (/\.xls$/i.test(f.name)) return toast('Arquivo .xls antigo: abra no Excel e salve como .xlsx ou CSV.');
       else text = await f.text();
     } catch (err) { return toast('Não consegui ler o arquivo: ' + (err.message || err)); }
