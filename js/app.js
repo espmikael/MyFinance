@@ -1,5 +1,5 @@
-import * as L from './logic.js?v=20261210h';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261210h';
+import * as L from './logic.js?v=20261210i';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261210i';
 
 const $app = document.getElementById('app');
 const $toast = document.getElementById('toast');
@@ -315,12 +315,23 @@ const ICON = {
   bag: '<path d="M5 8h14l-1 13H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>',
   coin: '<circle cx="12" cy="12" r="8"/><path d="M12 8v8M9.5 10.5h4a1.5 1.5 0 0 1 0 3h-3"/>',
   plane: '<path d="M2 16l20-8-6 13-3-6z"/><path d="M13 15l9-7"/>',
+  cap: '<path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c0 1.4 2.7 3 6 3s6-1.6 6-3v-5"/><path d="M22 9v5"/>',
   repeat: '<path d="M17 2l3 3-3 3"/><path d="M4 11V9a4 4 0 0 1 4-4h12"/><path d="M7 22l-3-3 3-3"/><path d="M20 13v2a4 4 0 0 1-4 4H4"/>',
 };
 // ícone de cada rubrica, pelo nome (as rubricas são editáveis: o que não casar usa as iniciais)
 const CAT_ICONS = [[/mercado/, 'cart'], [/aliment|restaur|delivery|comida/, 'fork'], [/transporte|uber|carro|combust/, 'car'], [/saude|bem-estar|farmac/, 'heart'],
-  [/casa|moradia|aluguel/, 'house'], [/educa|curso|mestrado/, 'book'], [/lazer|entreten/, 'ticket'], [/pessoa|vestu|roupa/, 'bag'], [/pequen/, 'coin'],
+  [/casa|moradia|aluguel/, 'house'], [/educa|curso|mestrado/, 'cap'], [/lazer|entreten/, 'ticket'], [/pessoa|vestu|roupa/, 'bag'], [/pequen/, 'coin'],
   [/viag/, 'plane'], [/assinat/, 'repeat']];
+// cor de cada rubrica (mesma lógica do ícone, pelo nome); sem par: cinza
+const CAT_COLORS = [[/mercado/, '#16A673'], [/aliment|restaur|delivery|comida/, '#E8772E'], [/transporte|uber|carro|combust/, '#3B82F6'], [/saude|bem-estar|farmac/, '#E5487A'],
+  [/casa|moradia|aluguel/, '#0E9F9A'], [/educa|curso|mestrado/, '#6366F1'], [/lazer|entreten/, '#A855F7'], [/pessoa|vestu|roupa/, '#B7790A'], [/pequen/, '#7C828C'],
+  [/viag/, '#0EA5E9'], [/assinat/, '#8B5CF6']];
+function catColor(cat) { const n = L.normalize(cat || ''); const m = CAT_COLORS.find(([re]) => re.test(n)); return m ? m[1] : '#7C828C'; }
+// selo da rubrica: ícone na cor dela, sobre um fundo suave da mesma cor
+function catBadge(cat, size = 32) {
+  const ic = catIcon(cat);
+  return `<span class="catb" style="--cc:${catColor(cat)};width:${size}px;height:${size}px" aria-hidden="true">${ic ? icon(ic, Math.round(size * 0.55), 2) : esc(String(cat || '?').slice(0, 1))}</span>`;
+}
 function catIcon(cat) { const n = L.normalize(cat || ''); const m = CAT_ICONS.find(([re]) => re.test(n)); return m ? m[1] : null; }
 const icon = (name, size = 18, sw = 2) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name]}</svg>`;
 
@@ -787,7 +798,7 @@ function viewMes() {
     const extra = b.parcel ? `parcela ${b.parcel.n} de ${b.parcel.total}` : b.kind === 'estimate' ? ((b.history || []).length > 1 ? `${b.basis === 'max' ? 'maior' : 'média'} de ${b.history.length} meses` : 'valor informado') : '';
     const sub = [f.category || 'sem rubrica', payName(b.pay), b.day ? `dia ${b.day}` : '', extra].filter(Boolean).map(esc).join(' · ');
     return `<div class="lrow">
-      <button class="m linkish" data-act="bill-edit" data-i="${f.index}" aria-label="Ver ${esc(f.name)}"><b>${esc(f.name)}${b.kind === 'estimate' ? ' <span class="ktag">ESTIMADA</span>' : ''}</b><small>${sub}</small>
+      ${catBadge(f.category, 36)}<button class="m linkish" data-act="bill-edit" data-i="${f.index}" aria-label="Ver ${esc(f.name)}"><b>${esc(f.name)}${b.kind === 'estimate' ? ' <span class="ktag">ESTIMADA</span>' : ''}</b><small>${sub}</small>
         ${b.parcel ? `<span class="pmini"><span class="thinbar" aria-hidden="true"><i style="width:${Math.round((b.parcel.n - 1) / b.parcel.total * 100)}%"></i></span><small>faltam ${b.parcel.total - b.parcel.n + 1} · ${money(f.value * (b.parcel.total - b.parcel.n + 1))}</small></span>` : ''}</button>
       <span class="r"><b class="${f.paid ? '' : 'muted'}">${money(f.paid ? f.paidAmount : f.value)}</b>
       ${f.paid ? `<button class="pill ok" data-act="fix-unpay" data-id="${f.tx.id}" aria-label="${esc(f.name)} paga. Tocar para ver">paga ✓</button>`
@@ -888,7 +899,7 @@ function gastosList(s) {
     const isUnc = !known.has(t.cat);
     const sub = isUnc ? 'sem rubrica' : `${t.cat === L.IGNORE ? 'Ignorado' : esc(t.cat)} · ${esc(sourceName(t.source))}${t.isFixed ? ` · conta de ${L.MONTHS[+t.date.slice(5, 7) - 1]}` : t.commit ? ` · ${t.commit}` : ''}${t.oneOff ? ' · pontual' : ''}${t.manual ? ' · à mão' : ''}`;
     return `<button class="tx ${t.cat === L.IGNORE ? 'ign' : ''}" data-act="tx" data-id="${t.id}">
-      <span class="av ${isUnc ? 'unc' : ''}" aria-hidden="true">${isUnc ? '?' : catIcon(t.cat) ? icon(catIcon(t.cat), 18, 1.8) : ini(t.title)}</span>
+      <span class="av ${isUnc ? 'unc' : catIcon(t.cat) ? 'cat' : ''}" aria-hidden="true" ${!isUnc && catIcon(t.cat) ? `style="--cc:${catColor(t.cat)}"` : ''}>${isUnc ? '?' : catIcon(t.cat) ? icon(catIcon(t.cat), 18, 1.9) : ini(t.title)}</span>
       <span class="t"><span>${esc(L.prettyTitle(t.title))}</span><span class="c ${isUnc ? 'unc' : ''}">${sub}</span></span>
       <span class="v ${t.amount < 0 ? 'pos' : ''}">${signed(t.amount)}</span></button>`;
   }).join('')}</div>`).join('');
@@ -920,7 +931,7 @@ function viewGastos(s) {
       ${unc.length ? chip('unc', `Sem rubrica · ${unc.length}`, 'flag') : ''}
       ${chip('cards', 'Cartões')}${hasOut ? chip('out', 'Fora do cartão') : ''}
       ${srcIds.map(id => chip('src:' + id, `<span class="dot" style="background:${safeColor(sourceColor(id))}"></span>${esc(sourceName(id))}`)).join('')}
-      ${catsHere.map(c => chip('cat:' + c, esc(c))).join('')}
+      ${catsHere.map(c => chip('cat:' + c, `${catIcon(c) ? `<span class="chipic" style="color:${catColor(c)}">${icon(catIcon(c), 14, 2.2)}</span>` : ''}${esc(c)}`)).join('')}
     </div>
     ${catAvail(s)}
     ${subsLink(s)}
@@ -1221,8 +1232,8 @@ function rxParts(r) {
     const spark = c.series.map((v, i) => `<i style="height:${Math.max(6, v / mx * 100).toFixed(0)}%" title="${cycLbl(r.cycles[i])}: ${money(v)}"></i>`).join('');
     const tag = c.cut >= 50 ? `<span class="rx-tag cut">dá para cortar ${money(c.cut)}</span>` : c.essential ? `<span class="rx-tag">essencial</span>` : '';
     return `<button class="rx-cat" data-act="cat-open" data-c="${esc(c.name)}">
-      <div class="lab"><span class="nm">${esc(c.name)} ${tag}</span><span><b>${money(c.avg)}</b> <span class="muted">${pct(c.share)}</span></span></div>
-      <div class="row2"><div class="trk"><div class="val" style="width:${(c.avg / maxA * 100).toFixed(1)}%"></div>${c.cut >= 50 ? `<div class="cutv" style="left:${((c.avg - c.cut) / maxA * 100).toFixed(1)}%;width:${(c.cut / maxA * 100).toFixed(1)}%"></div>` : ''}</div>
+      <div class="lab"><span class="nm">${catBadge(c.name, 28)}${esc(c.name)} ${tag}</span><span><b>${money(c.avg)}</b> <span class="muted">${pct(c.share)}</span></span></div>
+      <div class="row2"><div class="trk"><div class="val" style="width:${(c.avg / maxA * 100).toFixed(1)}%;background:${catColor(c.name)}"></div>${c.cut >= 50 ? `<div class="cutv" style="left:${((c.avg - c.cut) / maxA * 100).toFixed(1)}%;width:${(c.cut / maxA * 100).toFixed(1)}%"></div>` : ''}</div>
       <div class="spark" aria-hidden="true">${spark}</div></div>
     </button>`;
   }).join('');
@@ -1271,8 +1282,8 @@ function gastosOnde(s) {
   const bars = rows.map(x => {
     const expected = x.avg * elapsed, over = x.now > expected * 1.1 && x.now - expected > 30;
     return `<button class="rx-cat" data-act="cat-open" data-c="${esc(x.name)}">
-      <div class="lab"><span class="nm">${esc(x.name)}${x.cut >= 50 ? ` <span class="rx-tag cut">corte ${money(x.cut)}</span>` : ''}</span><span><b>${money(x.now)}</b> <span class="muted">/ média ${money(x.avg)}</span></span></div>
-      <div class="trk"><div class="val ${over ? 'over' : ''}" style="width:${(x.now / mx * 100).toFixed(1)}%"></div>${x.avg > 0 ? `<i class="tk" style="left:${(x.avg / mx * 100).toFixed(1)}%"></i>` : ''}</div>
+      <div class="lab"><span class="nm">${catBadge(x.name, 28)}${esc(x.name)}${x.cut >= 50 ? ` <span class="rx-tag cut">corte ${money(x.cut)}</span>` : ''}</span><span><b>${money(x.now)}</b> <span class="muted">/ média ${money(x.avg)}</span></span></div>
+      <div class="trk"><div class="val ${over ? 'over' : ''}" style="width:${(x.now / mx * 100).toFixed(1)}%;${over ? '' : `background:${catColor(x.name)}`}"></div>${x.avg > 0 ? `<i class="tk" style="left:${(x.avg / mx * 100).toFixed(1)}%"></i>` : ''}</div>
     </button>`;
   }).join('');
   const normal = Math.round(r.cardAvg * elapsed * 100) / 100;
@@ -2210,7 +2221,7 @@ function pickFile() {
     if (f.size > 15e6) return toast('Arquivo grande demais para uma fatura.');
     let text;
     try {
-      if (/\.xlsx$/i.test(f.name)) { const X = await import('./xlsx.js?v=20261210h'); text = await X.xlsxToCSV(await f.arrayBuffer()); }
+      if (/\.xlsx$/i.test(f.name)) { const X = await import('./xlsx.js?v=20261210i'); text = await X.xlsxToCSV(await f.arrayBuffer()); }
       else if (/\.xls$/i.test(f.name)) return toast('Arquivo .xls antigo: abra no Excel e salve como .xlsx ou CSV.');
       else text = await f.text();
     } catch (err) { return toast('Não consegui ler o arquivo: ' + (err.message || err)); }

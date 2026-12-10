@@ -813,3 +813,10 @@ svg text.halo { paint-order: stroke; stroke: var(--surface); stroke-width: 4px; 
 .tl { flex: none; min-width: 150px; text-align: left; font: inherit; color: inherit; cursor: pointer; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 3px; }
 .tl.cur { border-color: var(--brand); }
 .tl b { font-size: 14px; } .tl small { font-size: 12px; color: var(--muted); } .tl .v { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* ----- Rubricas: ícone e cor ----- */
+.catb { flex: none; display: inline-flex; align-items: center; justify-content: center; border-radius: 10px; color: var(--cc); background: color-mix(in srgb, var(--cc) 15%, transparent); font-size: 13px; font-weight: 700; }
+.rx-cat .lab .nm .catb { margin-right: 2px; }
+.tx .av.cat { color: var(--cc); background: color-mix(in srgb, var(--cc) 15%, transparent); }
+.chipic { display: inline-flex; margin-right: 5px; vertical-align: -2px; }
+.chip[aria-pressed="true"] .chipic { color: inherit !important; }
