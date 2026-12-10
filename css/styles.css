@@ -881,3 +881,5 @@ svg.rt .ar { fill: var(--brand-soft); } svg.rt .ln { fill: none; stroke: var(--b
 button.pd-row { width: 100%; background: none; border: 0; border-bottom: 1px solid var(--line-soft); color: inherit; font: inherit; text-align: left; cursor: pointer; }
 button.pd-row:last-child { border-bottom: 0; } button.pd-row:hover .nm b { color: var(--brand-text); }
 .pd-row .go { flex: none; color: var(--muted); font-size: 18px; margin-left: -4px; }
+
+.disp .sub { color: inherit !important; }

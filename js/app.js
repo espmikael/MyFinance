@@ -1,5 +1,5 @@
-import * as L from './logic.js?v=20261210q';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261210q';
+import * as L from './logic.js?v=20261210r';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261210r';
 
 const $app = document.getElementById('app');
 const $toast = document.getElementById('toast');
@@ -1186,7 +1186,6 @@ function podeGastar() {
       <div class="dfoot"><span>usado ${money(spentWeek)}</span><span>de ${money(perWeek)}</span></div></section>`;
   else main = `<section class="disp"><span class="kl">Disponível nesta semana</span><b class="big">${money(0)}</b>
       <span class="warnpill">Passou ${money(-left)} do combinado</span>
-      <span class="sub">Segunda, ${L.ddmm(L.addDays(wkEnd, 1))}, libera ${money(nextWeek)} · até lá, só o básico</span>
       <div class="dbar over"><i style="width:100%"></i></div>
       <div class="dfoot"><span>usado ${money(spentWeek)}</span><span>de ${money(perWeek)}</span></div></section>`;
   // próxima entrada e próxima fatura
@@ -2404,7 +2403,7 @@ function pickFile() {
     if (f.size > 15e6) return toast('Arquivo grande demais para uma fatura.');
     let text;
     try {
-      if (/\.xlsx$/i.test(f.name)) { const X = await import('./xlsx.js?v=20261210q'); text = await X.xlsxToCSV(await f.arrayBuffer()); }
+      if (/\.xlsx$/i.test(f.name)) { const X = await import('./xlsx.js?v=20261210r'); text = await X.xlsxToCSV(await f.arrayBuffer()); }
       else if (/\.xls$/i.test(f.name)) return toast('Arquivo .xls antigo: abra no Excel e salve como .xlsx ou CSV.');
       else text = await f.text();
     } catch (err) { return toast('Não consegui ler o arquivo: ' + (err.message || err)); }
