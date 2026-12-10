@@ -1,5 +1,5 @@
-import * as L from './logic.js?v=20261210j';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261210j';
+import * as L from './logic.js?v=20261210k';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261210k';
 
 const $app = document.getElementById('app');
 const $toast = document.getElementById('toast');
@@ -335,7 +335,7 @@ function catBadge(cat, size = 32) {
 function catIcon(cat) { const n = L.normalize(cat || ''); const m = CAT_ICONS.find(([re]) => re.test(n)); return m ? m[1] : null; }
 const icon = (name, size = 18, sw = 2) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[name]}</svg>`;
 
-const VIEWS = [['home', 'Hoje', 'home'], ['gastos', 'Gastos', 'list'], ['mes', 'Plano', 'cal']];
+const VIEWS = [['home', 'Hoje', 'home'], ['gastos', 'Gastos', 'list'], ['mes', 'Mês', 'cal']];
 // nomes antigos das telas continuam funcionando
 const ALIAS = { contas: 'mes', painel: 'analise' };
 
@@ -806,7 +806,7 @@ function viewMes() {
   }).join('');
   const onCard = plan.all.filter(b => b.onCard && !b.auto);   // as parcelas detectadas ficam em Compromissos do cartão
 
-  return `${pageHead('Plano', '', headActions())}
+  return `${pageHead('Mês', '', headActions())}
     ${hojeHero({ heroOnly: true })}
     ${planTimeline()}
     <div class="cycle">
@@ -2221,7 +2221,7 @@ function pickFile() {
     if (f.size > 15e6) return toast('Arquivo grande demais para uma fatura.');
     let text;
     try {
-      if (/\.xlsx$/i.test(f.name)) { const X = await import('./xlsx.js?v=20261210j'); text = await X.xlsxToCSV(await f.arrayBuffer()); }
+      if (/\.xlsx$/i.test(f.name)) { const X = await import('./xlsx.js?v=20261210k'); text = await X.xlsxToCSV(await f.arrayBuffer()); }
       else if (/\.xls$/i.test(f.name)) return toast('Arquivo .xls antigo: abra no Excel e salve como .xlsx ou CSV.');
       else text = await f.text();
     } catch (err) { return toast('Não consegui ler o arquivo: ' + (err.message || err)); }
