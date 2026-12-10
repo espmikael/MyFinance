@@ -1,5 +1,5 @@
-import * as L from './logic.js?v=20261210m';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261210m';
+import * as L from './logic.js?v=20261210n';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261210n';
 
 const $app = document.getElementById('app');
 const $toast = document.getElementById('toast');
@@ -841,6 +841,7 @@ function viewMes() {
           ${onCard.length ? `<details class="oncard"><summary><span><b>No cartão</b><small>${onCard.length} ${onCard.length === 1 ? 'conta' : 'contas'} · vêm na fatura, já contam no gasto do cartão</small></span><b>${money(onCard.reduce((x, b) => x + b.value, 0))}</b></summary>${onCard.map(billRow).join('')}</details>` : ''}
           <div class="actions"><button class="btn primary grow" data-act="bill-new" data-ym="${ym}">${icon('plus', 16, 2.4)}Nova conta</button></div>
         </section>
+        ${caixinhasCard()}
       </div>
     </div>`;
 }
@@ -1175,23 +1176,36 @@ function podeGastar() {
   const left = Math.round((perWeek - spentWeek) * 100) / 100;
   const daysLeft = L.daysBetween(t, wkEnd) + 1;
   const nextWeek = weeks > 1 ? Math.max(0, h.free / (weeks - 1)) : 0;
-  const mon = L.addDays(wkEnd, 1);
-  let cls, big, lbl, sub;
-  if (h.free <= 0 && perWeek <= 0) {
-    cls = 'bad'; lbl = `Até ${L.ddmm(h.end)}`; big = money(0);
-    sub = `O que entra até lá já tem dono. Só o essencial, e lance tudo.`;
-  } else if (left > 0) {
-    cls = left / daysLeft >= perWeek / 7 * 0.6 ? 'good' : 'warn'; lbl = 'Pode gastar até domingo'; big = money(left);
-    sub = `${money(left / daysLeft)} por dia · depois, ${money(nextWeek)} por semana até ${L.ddmm(h.end)}`;
-  } else {
-    cls = 'bad'; lbl = 'Até domingo'; big = 'Só o básico';
-    sub = `A semana passou ${money(-left)} do combinado (${money(perWeek)}). Segunda, ${L.ddmm(mon)}, libera ${money(nextWeek)}.`;
+  const pctUsed = perWeek > 0 ? Math.min(100, spentWeek / perWeek * 100) : 100;
+  let main;
+  if (perWeek <= 0) main = `<section class="disp over"><span class="kl">Até ${L.ddmm(h.end)}</span><b class="big">Só o essencial</b>
+      <span class="sub">O que entra até lá já tem dono.</span></section>`;
+  else if (left > 0) main = `<section class="disp"><span class="kl">Disponível nesta semana</span><b class="big">${money(left)}</b>
+      <span class="sub">${money(left / daysLeft)} por dia · até domingo, ${L.ddmm(wkEnd)}</span>
+      <div class="dbar"><i style="width:${pctUsed.toFixed(0)}%"></i></div>
+      <div class="dfoot"><span>usado ${money(spentWeek)}</span><span>de ${money(perWeek)}</span></div></section>`;
+  else main = `<section class="disp over"><span class="kl">Até domingo</span><b class="big">Só o básico</b>
+      <span class="sub">A semana passou ${money(-left)} do combinado (${money(perWeek)}). Segunda, ${L.ddmm(L.addDays(wkEnd, 1))}, libera ${money(nextWeek)}.</span>
+      <div class="dbar"><i style="width:100%"></i></div>
+      <div class="dfoot"><span>usado ${money(spentWeek)}</span><span>de ${money(perWeek)}</span></div></section>`;
+  // próxima entrada e próxima fatura
+  const ins = [...h.sc.incomeItems, ...h.nx.incomeItems].filter(i => !i.received && i.date >= t)
+    .concat((state.incomes || []).filter(i => !i.rule_key && i.date >= t).map(i => ({ date: i.date, name: i.name, amount: Number(i.amount) })))
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const nIn = ins[0] ? { date: ins[0].date, amount: ins.filter(i => i.date === ins[0].date).reduce((a, i) => a + i.amount, 0), names: [...new Set(ins.filter(i => i.date === ins[0].date).map(i => i.name.split(/[,(]/)[0].trim().toLowerCase()))].join(' + ') } : null;
+  const invs = L.cardInvoices(state.settings, state.txs, state.rules, t);
+  const dues = [];
+  for (const i of invs) {
+    if (i.prev.unpaid && i.prev.total > 0) dues.push({ name: i.card.name, total: i.prev.total, due: i.prev.due, open: false });
+    if (i.total > 0) dues.push({ name: i.card.name, total: i.total, due: i.due, open: true });
   }
-  return `<section class="pg ${cls}" aria-label="Quanto posso gastar">
-    <span class="kl">${lbl}</span><b class="big">${big}</b><p class="sub">${sub}</p>
-    <div class="pg-wk"><span>Esta semana</span><span>${money(spentWeek)} de ${money(perWeek)}</span></div>
-    <div class="pg-bar"><i style="width:${Math.min(100, perWeek > 0 ? spentWeek / perWeek * 100 : 100).toFixed(0)}%"></i></div>
-  </section>`;
+  dues.sort((a, b) => a.due.localeCompare(b.due));
+  const nd = dues[0];
+  const mini = `<div class="mini2">
+    <div class="mc"><span>Próxima entrada</span><b class="pos">${nIn ? money(nIn.amount) : '—'}</b><small>${nIn ? `${esc(nIn.names)} · ${L.weekdayShort(nIn.date)} ${L.ddmm(nIn.date)}` : 'nada previsto'}</small></div>
+    <div class="mc"><span>Próxima fatura</span><b>${nd ? money(nd.total) : '—'}</b><small>${nd ? `${esc(nd.name)} · ${L.ddmm(nd.due)}${nd.open ? ' (aberta)' : ''}` : 'nenhuma a pagar'}</small></div>
+  </div>`;
+  return main + mini;
 }
 
 // ----- Hoje: o que pagar e receber nos próximos 21 dias -----
@@ -1200,7 +1214,7 @@ function proximosDias() {
   const ev = [];
   const h = horizon();
   for (const sm of [h.sc, h.nx]) {
-    for (const i of sm.incomeItems) if (!i.received && i.date >= t && i.date <= lim) ev.push({ d: i.date, n: i.name, v: i.amount, in: true });
+    for (const i of sm.incomeItems) if (!i.received && i.date >= t && i.date <= lim) ev.push({ d: i.date, n: i.name, v: i.amount, in: true, cat: null });
     const ym = L.monthOfCycle(sm.cycle);
     const bills = L.billsFor(state.settings, ym, state.txs, state.rules);
     for (const f of sm.fixedItems) {
@@ -1208,7 +1222,7 @@ function proximosDias() {
       const b = bills.find(x => x.index === f.index) || {};
       const dim = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).getUTCDate();
       const d = b.day ? `${ym}-${String(Math.min(dim, b.day)).padStart(2, '0')}` : null;
-      if (d && d >= t && d <= lim) ev.push({ d, n: f.name, v: f.value, in: false, bill: true });
+      if (d && d >= t && d <= lim) ev.push({ d, n: f.name, v: f.value, in: false, bill: true, cat: f.category });
     }
   }
   for (const i of state.incomes || []) if (!i.rule_key && i.date >= t && i.date <= lim && !ev.some(e => e.in && e.d === i.date && e.n === i.name)) ev.push({ d: i.date, n: i.name, v: Number(i.amount), in: true });
@@ -1219,7 +1233,7 @@ function proximosDias() {
   const seen = new Set();
   const rows = ev.filter(e => { const k = e.d + e.n; if (seen.has(k)) return false; seen.add(k); return true; })
     .sort((a, b) => a.d.localeCompare(b.d)).slice(0, 8)
-    .map(e => `<div class="pd-row"><span class="dt"><b>${L.ddmm(e.d)}</b><small>${L.weekdayShort(e.d)}</small></span><span class="nm">${esc(e.n)}</span><b class="${e.in ? 'pos' : ''}">${e.in ? '+' : '−'}${money(e.v)}</b></div>`).join('');
+    .map(e => `<div class="pd-row">${e.cat ? catBadge(e.cat, 34) : `<span class="catb" style="--cc:${e.in ? 'var(--ok)' : 'var(--muted)'};width:34px;height:34px" aria-hidden="true">${icon(e.in ? 'coin' : 'doc', 18)}</span>`}<span class="nm"><b>${esc(e.n)}</b><small>${L.weekdayShort(e.d)}, ${L.ddmm(e.d)}</small></span><b class="${e.in ? 'pos' : ''}">${e.in ? '+' : '−'}${money(e.v)}</b></div>`).join('');
   return `<section class="card pd" aria-labelledby="pd-h"><div class="card-head"><h2 id="pd-h">Pagar e receber</h2><span class="sub muted">próximos 21 dias</span></div>
     ${rows || '<p class="help">Nada a pagar ou receber nos próximos dias.</p>'}</section>`;
 }
@@ -1363,29 +1377,103 @@ function rxParts(r) {
 // Gastos › Para onde vai: o ciclo por rubrica contra a sua média, e onde dá para cortar
 function gastosOnde(s) {
   const r = rx();
-  if (!r) return `<p class="help">Envie faturas fechadas para comparar com a sua média.</p>`;
-  const { alerts, hab } = rxParts(r);
-  const avgOf = n => (r.cats.find(c => c.name === n) || { avg: 0, cut: 0 });
-  const elapsed = s.isCurrent ? s.elapsed : 1;
-  const rows = s.rows.map(x => ({ name: x.name, now: x.varSpent, avg: avgOf(x.name).avg, cut: avgOf(x.name).cut })).filter(x => x.now > 0 || x.avg > 0).sort((a, b) => b.now - a.now || b.avg - a.avg);
-  const mx = Math.max(1, ...rows.map(x => Math.max(x.now, x.avg))) * 1.05;
-  const bars = rows.map(x => {
-    const expected = x.avg * elapsed, over = x.now > expected * 1.1 && x.now - expected > 30;
-    return `<button class="rx-cat" data-act="cat-open" data-c="${esc(x.name)}">
-      <div class="lab"><span class="nm">${catBadge(x.name, 28)}${esc(x.name)}${x.cut >= 50 ? ` <span class="rx-tag cut">corte ${money(x.cut)}</span>` : ''}</span><span class="vals"><b>${money(x.now)}</b><small class="muted">média ${money(x.avg)}</small></span></div>
-      <div class="trk"><div class="val ${over ? 'over' : ''}" style="width:${(x.now / mx * 100).toFixed(1)}%;${over ? '' : `background:${catColor(x.name)}`}"></div>${x.avg > 0 ? `<i class="tk" style="left:${(x.avg / mx * 100).toFixed(1)}%"></i>` : ''}</div>
-    </button>`;
+  const t = today();
+  const live = s.txs.filter(x => x.cat !== L.IGNORE && !x.isFixed && Number(x.amount) > 0);
+  const sum = l => l.reduce((a, x) => a + Number(x.amount), 0);
+  const avgOf = n => (r && r.cats.find(c => c.name === n)) || { avg: 0, cut: 0 };
+  const budOf = n => Number((state.settings.categories.find(c => c.name === n) || {}).budget) || 0;
+  const out = [];
+  if (r && s.isCurrent) { const { alerts } = rxParts(r); out.push(alerts); }
+
+  // 1) esta semana: barras por dia divididas pela rubrica (só no ciclo atual)
+  if (s.isCurrent) {
+    const dow = (new Date(L.parseISO(t)).getUTCDay() + 6) % 7, ws = L.addDays(t, -dow);
+    const days = [...Array(7)].map((_, i) => L.addDays(ws, i));
+    const byDay = days.map(d => { const m = {}; for (const x of live) if (x.date === d && !x.commit) m[x.cat] = (m[x.cat] || 0) + Number(x.amount); return m; });
+    const totals = byDay.map(m => Object.values(m).reduce((a, b) => a + b, 0));
+    const wkTotal = totals.reduce((a, b) => a + b, 0);
+    const mx = Math.max(60, ...totals) * 1.1;
+    const used = new Set(); byDay.forEach(m => Object.keys(m).forEach(c => used.add(c)));
+    const bars = days.map((d, i) => `<div class="wb"><div class="wst" title="${L.ddmm(d)}: ${money(totals[i])}">${totals[i] ? Object.entries(byDay[i]).sort((a, b) => b[1] - a[1]).map(([c, v]) => `<i style="height:${(v / mx * 120).toFixed(0)}px;background:${catColor(c)}"></i>`).join('') : '<i class="z"></i>'}</div><span class="${d === t ? 'cur' : ''}">${'STQQSSD'[i]}</span></div>`).join('');
+    out.push(`<section class="card"><div class="card-head"><h2>Esta semana</h2><span class="sub muted">${L.ddmm(days[0])} a ${L.ddmm(days[6])}</span></div>
+      <p class="help" style="margin:0 0 12px"><b style="font-size:24px;color:var(--text)">${money(wkTotal)}</b></p>
+      <div class="wbars">${bars}</div>
+      <div class="wleg">${[...used].map(c => `<span><i style="background:${catColor(c)}"></i>${esc(c)}</span>`).join('')}</div></section>`);
+  }
+
+  // 2) ritmo do ciclo: acumulado contra o seu normal
+  const W = 320, H = 110, n = s.cumulative.length;
+  const pts = s.cumulative.filter(p => !p.future);
+  const normal = r ? r.cardAvg : 0;
+  const mxv = Math.max(normal, ...pts.map(p => p.value), 1) * 1.08;
+  const X = i => (n > 1 ? i / (n - 1) : 0) * W, Y = v => H - v / mxv * H;
+  const path = pts.map((p, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)},${Y(p.value).toFixed(1)}`).join(' ');
+  const lastI = pts.length - 1, now = pts.length ? pts[lastI].value : 0;
+  const expected = normal * (pts.length / n);
+  const diff = now - expected;
+  out.push(`<section class="card"><div class="card-head"><h2>Ritmo do ciclo</h2><span class="sub muted">${s.isCurrent ? `dia ${pts.length} de ${n}` : `${L.dayMonth(s.cycle.start)} a ${L.dayMonth(s.cycle.end)}`}</span></div>
+    <div class="rt-top"><b>${money(now)}</b>${normal ? `<span class="pill2 ${diff > 30 ? 'neg' : 'okp'}">${diff >= 0 ? '+' : '−'}${money(Math.abs(diff))} do normal</span>` : ''}</div>
+    <svg class="rt" viewBox="0 -4 ${W} ${H + 22}" role="img" aria-label="Gasto acumulado do ciclo contra o seu normal">
+      <line x1="0" x2="${W}" y1="${H}" y2="${H}" class="ax"></line>
+      ${normal ? `<path d="M0,${H} L${W},${Y(normal).toFixed(1)}" class="nm"></path>` : ''}
+      ${pts.length ? `<path d="${path} L${X(lastI).toFixed(1)},${H} L0,${H} Z" class="ar"></path><path d="${path}" class="ln"></path><circle cx="${X(lastI).toFixed(1)}" cy="${Y(now).toFixed(1)}" r="4.5" class="dt"></circle>` : ''}
+      <text x="0" y="${H + 15}">${L.dayMonth(s.cycle.start)}</text><text x="${W}" y="${H + 15}" text-anchor="end">${L.dayMonth(s.cycle.end)}</text>
+    </svg>
+    <div class="wleg"><span><i style="background:var(--brand)"></i>Este ciclo</span>${normal ? '<span><i class="dash"></i>Seu normal (média de 5 ciclos)</span>' : ''}</div></section>`);
+
+  // 3) todas as rubricas: o ciclo contra o limite (se houver) ou a sua média
+  const rows = (state.settings.categories || []).map(c => {
+    const spent = Math.round(sum(live.filter(x => x.cat === c.name)) * 100) / 100;
+    const bud = budOf(c.name), avg = avgOf(c.name).avg;
+    const ref = bud || avg;
+    const refNow = s.isCurrent && !bud ? ref * (pts.length / n) : ref;
+    return { name: c.name, spent, bud, avg, ref, refNow };
+  }).filter(x => x.spent > 0 || x.avg > 0).sort((a, b) => b.spent - a.spent);
+  const catRows = rows.map(x => {
+    const over = x.ref > 0 && x.spent > x.refNow * 1.1 && x.spent - x.refNow > 30;
+    const lbl = x.bud ? (x.spent > x.bud ? `<span class="neg">${money(x.spent - x.bud)} acima do limite</span>` : `restam ${money(x.bud - x.spent)}`)
+      : x.avg ? (over ? `<span class="neg">${money(x.spent - x.refNow)} acima do normal</span>` : `média ${money(x.avg)}`) : 'sem média';
+    const pct = x.ref > 0 ? Math.min(100, x.spent / x.ref * 100) : 100;
+    return `<button class="lim" data-act="cat-open" data-c="${esc(x.name)}">${catBadge(x.name, 34)}<span class="lb"><span class="l1"><b>${esc(x.name)}</b><b class="v">${money(x.spent)}</b></span>
+      <span class="bar"><i style="width:${pct.toFixed(0)}%;background:${over ? 'var(--over-fill)' : catColor(x.name)}"></i></span><small>${lbl}</small></span></button>`;
   }).join('');
-  const normal = Math.round(r.cardAvg * elapsed * 100) / 100;
-  return `${alerts}
-    <section class="card">
-      <div class="card-head"><h2>Neste ciclo</h2><span class="sub muted">${s.isCurrent ? `dia ${Math.round(s.elapsed * s.totalDays)} de ${s.totalDays}` : 'ciclo fechado'}</span></div>
-      <p class="help" style="margin:0 0 6px"><b style="font-size:20px;color:var(--text)">${money(s.varSpent)}</b> · o normal até aqui seria ${money(normal)}</p>
-      <div class="rx-cats gonde">${bars}</div>
-      <p class="help small">Barra: o gasto agora. Traço: a sua média do ciclo inteiro. Toque numa rubrica para ver os gastos.</p>
-    </section>
-    <div class="card-head" style="margin:22px 2px 10px"><h2>Onde dá para cortar</h2><span class="sub pos" style="font-weight:700">−${money(r.saveTotal)}/mês</span></div>
-    <div class="rx-habs">${hab}</div>`;
+  out.push(`<section class="card"><div class="card-head"><h2>Rubricas</h2><span class="sub muted">${rows.some(x => x.bud) ? 'contra o limite' : s.isCurrent ? 'contra o normal até hoje' : 'contra a sua média'}</span></div>${catRows}</section>`);
+
+  // 4) o que se repete: lojas com 3+ compras no ciclo
+  const nameOf = x => { const p = L.prettyTitle(x.title); const nm = (p.includes(' · ') ? p.split(' · ').pop() : p).replace(/\s+(comercio|com\.?|ltda|alim).*$/i, '').replace(/\.com.*$/i, ''); return nm.split(/\s+/).slice(0, 3).join(' '); };
+  const grp = {};
+  // delivery conta como um hábito só (iFood, 99Food), não por restaurante
+  const keyName = x => /ifd\*|ifood|99food|rappi/i.test(x.title) && !/club/i.test(x.title) ? 'Delivery (iFood, 99Food)' : nameOf(x).replace(/\s+(e|de|da|do)$/i, '');
+  for (const x of live) { if (x.commit === 'parcela') continue; const nm = keyName(x), k = L.normalize(nm); (grp[k] ||= { name: nm, cat: x.cat, list: [] }).list.push(x); }
+  const reps = Object.values(grp).filter(g => g.list.length >= 3).map(g => ({ ...g, total: sum(g.list) })).sort((a, b) => b.total - a.total).slice(0, 8);
+  if (reps.length) out.push(`<section class="card"><div class="card-head"><h2>O que se repete</h2><span class="sub muted">3 ou mais vezes no ciclo</span></div>
+    ${reps.map(g => `<div class="rep">${catBadge(g.cat, 34)}<span class="lb"><b>${esc(g.name)}</b><small>${g.list.length}x · ${money(g.total / g.list.length)} em média · ${esc(g.cat)}</small></span><b class="v">${money(g.total)}</b></div>`).join('')}
+    <p class="help small">Se cortar 1 de cada 3 desses, economiza ~${money(reps.reduce((a, g) => a + g.total, 0) / 3)} no ciclo.</p></section>`);
+
+  // 5) maiores gastos do ciclo
+  const top = live.filter(x => !x.commit).sort((a, b) => b.amount - a.amount).slice(0, 5);
+  if (top.length) out.push(`<section class="card"><div class="card-head"><h2>Maiores gastos</h2></div>
+    ${top.map(x => `<div class="rep">${catBadge(x.cat, 34)}<span class="lb"><b>${esc(L.prettyTitle(x.title))}</b><small>${L.weekdayShort(x.date)}, ${L.ddmm(x.date)} · ${esc(x.cat)}</small></span><b class="v">${money(x.amount)}</b></div>`).join('')}</section>`);
+
+  // 6) onde dá para cortar (média dos ciclos)
+  if (r && s.isCurrent && r.saveTotal > 0) { const { hab } = rxParts(r); out.push(`<div class="card-head" style="margin:22px 2px 10px"><h2>Onde dá para cortar</h2><span class="sub pos" style="font-weight:700">−${money(r.saveTotal)}/mês</span></div><div class="rx-habs">${hab}</div>`); }
+  return out.join('');
+}
+
+// Mês: as caixinhas (reservas com objetivo) em um card, com o quanto falta
+function caixinhasCard() {
+  const accs = (state.accounts || []).filter(a => a.kind !== 'investimento');
+  const total = accs.reduce((a, x) => a + (Number(x.balance) || 0), 0);
+  const rows = accs.map(a => {
+    const goal = Number(a.goal) || 0, bal = Number(a.balance) || 0;
+    const pct = goal > 0 ? Math.min(100, bal / goal * 100) : 0;
+    return `<button class="lim" data-act="account" data-id="${a.id}"><span class="catb" style="--cc:var(--brand);width:34px;height:34px" aria-hidden="true">${icon('safe', 18)}</span><span class="lb">
+      <span class="l1"><b>${esc(a.name)}</b><b class="v">${money(bal)}${goal ? ` <span class="muted" style="font-weight:500">de ${money(goal)}</span>` : ''}</b></span>
+      ${goal ? `<span class="bar"><i style="width:${pct.toFixed(0)}%;background:var(--brand)"></i></span>` : ''}${a.note ? `<small>${esc(a.note)}</small>` : ''}</span></button>`;
+  }).join('');
+  return `<section class="card" aria-labelledby="cx-h" style="margin-top:14px"><div class="card-head"><h2 id="cx-h">Caixinhas</h2><span class="sub muted">${money(total)} guardado</span></div>
+    ${rows || '<p class="help">Nenhuma caixinha ainda.</p>'}
+    <div class="actions" style="margin-top:8px"><button class="btn small" data-act="view" data-v="reservas">Gerenciar caixinhas ›</button></div></section>`;
 }
 
 // Plano: os próximos meses, com o saldo acumulado desde o mês zero (o que sobra ou falta, mês a mês)
@@ -2312,7 +2400,7 @@ function pickFile() {
     if (f.size > 15e6) return toast('Arquivo grande demais para uma fatura.');
     let text;
     try {
-      if (/\.xlsx$/i.test(f.name)) { const X = await import('./xlsx.js?v=20261210m'); text = await X.xlsxToCSV(await f.arrayBuffer()); }
+      if (/\.xlsx$/i.test(f.name)) { const X = await import('./xlsx.js?v=20261210n'); text = await X.xlsxToCSV(await f.arrayBuffer()); }
       else if (/\.xls$/i.test(f.name)) return toast('Arquivo .xls antigo: abra no Excel e salve como .xlsx ou CSV.');
       else text = await f.text();
     } catch (err) { return toast('Não consegui ler o arquivo: ' + (err.message || err)); }
