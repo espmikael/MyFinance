@@ -1,5 +1,5 @@
-import * as L from './logic.js?v=20261210o';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261210o';
+import * as L from './logic.js?v=20261210p';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261210p';
 
 const $app = document.getElementById('app');
 const $toast = document.getElementById('toast');
@@ -910,8 +910,8 @@ function viewGastos(s) {
   const f = state.filter;
   const chip = (id, label, extra = '') => `<button class="chip ${extra}" data-act="filter" data-f="${esc(id)}" aria-pressed="${f === id}">${label}</button>`;
   const total = s.txs.filter(t => t.cat !== L.IGNORE).reduce((a, t) => a + t.amount, 0);
-  const mode = state.gastosMode || 'onde';
-  const seg = `<div class="seg gmode" role="group" aria-label="Modo">${[['onde', 'Para onde vai'], ['lista', 'Lista']].map(([v, l]) => `<button data-act="gmode" data-v="${v}" aria-pressed="${mode === v}">${l}</button>`).join('')}</div>`;
+  const mode = state.gastosMode || 'lista';
+  const seg = `<div class="seg gmode" role="group" aria-label="Modo">${[['lista', 'Lista'], ['onde', 'Para onde vai']].map(([v, l]) => `<button data-act="gmode" data-v="${v}" aria-pressed="${mode === v}">${l}</button>`).join('')}</div>`;
   if (mode === 'onde') return `${pageHead('Gastos', `${L.invoiceName(s.cycle, card(), today()).toLowerCase()} · ${money(total)}`)}
     ${cycleRow(s)}${seg}${gastosOnde(s)}`;
   return `${pageHead('Gastos', `${s.txs.length} ${s.txs.length === 1 ? 'lançamento' : 'lançamentos'} · ${money(total)}`)}
@@ -2401,7 +2401,7 @@ function pickFile() {
     if (f.size > 15e6) return toast('Arquivo grande demais para uma fatura.');
     let text;
     try {
-      if (/\.xlsx$/i.test(f.name)) { const X = await import('./xlsx.js?v=20261210o'); text = await X.xlsxToCSV(await f.arrayBuffer()); }
+      if (/\.xlsx$/i.test(f.name)) { const X = await import('./xlsx.js?v=20261210p'); text = await X.xlsxToCSV(await f.arrayBuffer()); }
       else if (/\.xls$/i.test(f.name)) return toast('Arquivo .xls antigo: abra no Excel e salve como .xlsx ou CSV.');
       else text = await f.text();
     } catch (err) { return toast('Não consegui ler o arquivo: ' + (err.message || err)); }
@@ -2549,8 +2549,11 @@ function lancarSheet(mode, dateDefault, pre = null) {
         try { localStorage.setItem('mf-last-src', src); } catch (e) {}
         const n = Math.min(24, Math.max(1, parseInt(sh.$('#lp').value, 10) || 1));
         const rows = L.installmentRows({ date, title, amount, n, source: src, category: cat }).map(r => ({ ...r, user_id: state.user.id }));
+        const btn = sh.$('[data-save]');
+        if (btn.disabled) return;          // toque duplo não lança duas vezes
+        btn.disabled = true;
         const { error } = await sb.from('transactions').insert(rows);
-        if (error) { err.textContent = 'Não salvou: ' + error.message; return; }
+        if (error) { btn.disabled = false; err.textContent = 'Não salvou: ' + error.message; return; }
         await loadTxs();
         close(); render();
         toast(n > 1 ? `Gasto lançado em ${n} parcelas.` : 'Gasto lançado.');
