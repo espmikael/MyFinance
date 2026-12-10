@@ -836,3 +836,14 @@ svg text.halo { paint-order: stroke; stroke: var(--surface); stroke-width: 4px; 
 .pd-row .dt { flex: none; width: 44px; display: flex; flex-direction: column; line-height: 1.1; } .pd-row .dt small { font-size: 11px; color: var(--muted); }
 .pd-row .nm { flex: 1 1 auto; min-width: 0; font-size: 14.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hj-more { display: flex; gap: 10px; margin-top: 14px; } .hj-more .btn { flex: 1; }
+
+/* avisos que se arrastam para sumir */
+.notice.swipe { position: relative; touch-action: pan-y; user-select: none; -webkit-user-select: none; padding-right: 44px; overflow: hidden; max-height: 400px; }
+.dis-x { position: absolute; top: 6px; right: 6px; width: 36px; height: 36px; border: 0; border-radius: 10px; background: transparent; color: inherit; opacity: .7; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.dis-x:hover { opacity: 1; background: rgba(0, 0, 0, .08); }
+/* rubricas: nome numa linha só, valores à direita */
+.rx-cat .lab { align-items: center; }
+.rx-cat .lab .nm { flex: 1 1 auto; flex-wrap: nowrap; min-width: 0; overflow: hidden; white-space: nowrap; }
+.rx-cat .lab .nm .rx-tag { flex: none; }
+.rx-cat .lab .vals { flex: none; display: flex; flex-direction: column; align-items: flex-end; line-height: 1.2; }
+.rx-cat .lab .vals small { font-size: 12px; }

@@ -1,5 +1,5 @@
-import * as L from './logic.js?v=20261210l';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261210l';
+import * as L from './logic.js?v=20261210m';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261210m';
 
 const $app = document.getElementById('app');
 const $toast = document.getElementById('toast');
@@ -1125,6 +1125,40 @@ function wireCharts() {
   });
 }
 
+// ----- avisos dispensáveis: arrastar para o lado (ou ×) some; volta só se o número mudar -----
+const alertKey = a => `${a.key}|${Math.round(Number(a.amount) || 0)}`;
+function dismissed(k) { try { return localStorage.getItem('mf-dis-' + k) === '1'; } catch (e) { return false; } }
+function dismiss(k) { try { localStorage.setItem('mf-dis-' + k, '1'); } catch (e) {} }
+const disBtn = () => `<button class="dis-x" data-act="dismiss" aria-label="Dispensar aviso">${icon('x', 16, 2.2)}</button>`;
+function dropNotice(el, dir = 1) {
+  const k = el.dataset.dis;
+  el.style.transition = 'transform .22s ease, opacity .22s ease, margin .22s ease, max-height .22s ease';
+  el.style.transform = `translateX(${dir * 110}%)`; el.style.opacity = '0';
+  setTimeout(() => { el.style.maxHeight = '0'; el.style.margin = '0'; el.style.padding = '0'; el.style.border = '0'; }, 200);
+  setTimeout(() => { dismiss(k); el.remove(); }, 430);
+}
+(() => {
+  let cur = null, x0 = 0, y0 = 0, dx = 0, horiz = null;
+  document.addEventListener('pointerdown', e => {
+    const el = e.target.closest('.swipe'); if (!el || e.target.closest('button')) return;
+    cur = el; x0 = e.clientX; y0 = e.clientY; dx = 0; horiz = null; el.style.transition = 'none';
+  });
+  document.addEventListener('pointermove', e => {
+    if (!cur) return;
+    const mx = e.clientX - x0, my = e.clientY - y0;
+    if (horiz === null && (Math.abs(mx) > 8 || Math.abs(my) > 8)) horiz = Math.abs(mx) > Math.abs(my);
+    if (!horiz) return;
+    dx = mx; cur.style.transform = `translateX(${dx}px)`; cur.style.opacity = String(Math.max(0.2, 1 - Math.abs(dx) / 260));
+  });
+  const end = () => {
+    if (!cur) return;
+    const el = cur; cur = null;
+    if (horiz && Math.abs(dx) > 90) return dropNotice(el, dx > 0 ? 1 : -1);
+    el.style.transition = 'transform .2s ease, opacity .2s ease'; el.style.transform = ''; el.style.opacity = '';
+  };
+  document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
+})();
+
 // ----- Hoje: posso gastar? -----
 // O livre até o fim do horizonte (o que sobra depois de separar tudo o que já tem dono) dividido pelas semanas
 // que faltam, contando a semana atual desde segunda. O que passou nesta semana sai das próximas.
@@ -1277,9 +1311,9 @@ function raioxCard() {
 
 function rxParts(r) {
   // 2) alertas (rolagem de fatura, pix no crédito)
-  const alerts = r.alerts.map(a => a.key === 'rolagem'
-    ? `<div class="notice"><span><b>Você pegou dinheiro do limite em ${a.count} dos últimos ${r.k} ciclos (${money(a.amount)}).</b> Isso não é gasto novo: é a fatura anterior rolando para a próxima, com juros. Enquanto o mês não fechar, ela volta.</span></div>`
-    : `<div class="notice"><span><b>Pix e boleto no crédito: ${money(a.amount)} por mês.</b> Pagar conta pelo crédito costuma ter taxa. Pague no débito ou no Pix normal.</span></div>`).join('');
+  const alerts = r.alerts.filter(a => !dismissed(alertKey(a))).map(a => a.key === 'rolagem'
+    ? `<div class="notice swipe" data-dis="${esc(alertKey(a))}"><span><b>Você pegou dinheiro do limite em ${a.count} dos últimos ${r.k} ciclos (${money(a.amount)}).</b> Isso não é gasto novo: é a fatura anterior rolando para a próxima, com juros. Enquanto o mês não fechar, ela volta.</span>${disBtn()}</div>`
+    : `<div class="notice swipe" data-dis="${esc(alertKey(a))}"><span><b>Pix e boleto no crédito: ${money(a.amount)} por mês.</b> Pagar conta pelo crédito costuma ter taxa. Pague no débito ou no Pix normal.</span>${disBtn()}</div>`).join('');
 
   // 3) onde vai o dinheiro
   const maxA = Math.max(1, ...r.cats.map(c => c.avg));
@@ -1338,7 +1372,7 @@ function gastosOnde(s) {
   const bars = rows.map(x => {
     const expected = x.avg * elapsed, over = x.now > expected * 1.1 && x.now - expected > 30;
     return `<button class="rx-cat" data-act="cat-open" data-c="${esc(x.name)}">
-      <div class="lab"><span class="nm">${catBadge(x.name, 28)}${esc(x.name)}${x.cut >= 50 ? ` <span class="rx-tag cut">corte ${money(x.cut)}</span>` : ''}</span><span><b>${money(x.now)}</b> <span class="muted">/ média ${money(x.avg)}</span></span></div>
+      <div class="lab"><span class="nm">${catBadge(x.name, 28)}${esc(x.name)}${x.cut >= 50 ? ` <span class="rx-tag cut">corte ${money(x.cut)}</span>` : ''}</span><span class="vals"><b>${money(x.now)}</b><small class="muted">média ${money(x.avg)}</small></span></div>
       <div class="trk"><div class="val ${over ? 'over' : ''}" style="width:${(x.now / mx * 100).toFixed(1)}%;${over ? '' : `background:${catColor(x.name)}`}"></div>${x.avg > 0 ? `<i class="tk" style="left:${(x.avg / mx * 100).toFixed(1)}%"></i>` : ''}</div>
     </button>`;
   }).join('');
@@ -2031,6 +2065,7 @@ document.addEventListener('click', async e => {
     case 'card-open': return go('gastos', { filter: 'src:' + el.dataset.id, cycle: curCycle() });
     case 'home-card': state.homeCard = el.dataset.v; { const y = window.scrollY; render(); window.scrollTo(0, y); } return;
     case 'gmode': state.gastosMode = el.dataset.v; render(); window.scrollTo(0, 0); return;
+    case 'dismiss': { const n = el.closest('.swipe'); if (n) dropNotice(n); return; }
     case 'home-tab': state.homeTab = el.dataset.v; { const y = window.scrollY; render(); window.scrollTo(0, y); } return;
     case 'balance': return balanceSheet();
     case 'inv-paid': return invPaidSheet(el.dataset.k, el.dataset.n, Number(el.dataset.v));
@@ -2277,7 +2312,7 @@ function pickFile() {
     if (f.size > 15e6) return toast('Arquivo grande demais para uma fatura.');
     let text;
     try {
-      if (/\.xlsx$/i.test(f.name)) { const X = await import('./xlsx.js?v=20261210l'); text = await X.xlsxToCSV(await f.arrayBuffer()); }
+      if (/\.xlsx$/i.test(f.name)) { const X = await import('./xlsx.js?v=20261210m'); text = await X.xlsxToCSV(await f.arrayBuffer()); }
       else if (/\.xls$/i.test(f.name)) return toast('Arquivo .xls antigo: abra no Excel e salve como .xlsx ou CSV.');
       else text = await f.text();
     } catch (err) { return toast('Não consegui ler o arquivo: ' + (err.message || err)); }
