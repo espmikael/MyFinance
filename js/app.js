@@ -1,5 +1,5 @@
-import * as L from './logic.js?v=20261210k';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261210k';
+import * as L from './logic.js?v=20261210l';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261210l';
 
 const $app = document.getElementById('app');
 const $toast = document.getElementById('toast');
@@ -431,22 +431,13 @@ function viewHome(s) {
       <div class="actions"><button class="btn primary" data-act="upload">Enviar fatura</button><button class="btn" data-act="view" data-v="mes">Entradas e contas</button></div>
     </div>`;
   }
-  const prevOver = weekReview(s);
   return `${pageHead('Hoje', sub)}
     ${lastBatchNotice()}
-    ${hojeHero({ actsOnly: true })}
     ${pendencias(s)}
-    ${(() => { const c = state.settings.cards.find(c => !c.primary && !c.closing && state.txs.some(t => (t.source || 'nubank') === c.id)); return c ? `<div class="notice"><span>Informe o dia em que a fatura do ${esc(c.name)} fecha. Sem ele, as compras do ${esc(c.name)} entram pela data da compra e podem cair no mês errado.</span><button class="btn small" data-act="view" data-v="ajustes">Ajustes</button></div>` : ''; })()}
-    ${s.income <= 0 ? `<div class="notice info"><span>Informe suas entradas para o app calcular o limite do mês.</span><button class="btn small" data-act="view" data-v="mes">Entradas</button></div>` : ''}
-    ${invoiceStrip()}
-    ${state.homeCard && state.homeCard !== 'all' && state.settings.cards.some(c => c.id === state.homeCard) ? cardFocus(s, state.homeCard) : `
-    ${homeNumbers(s)}
-    ${fechamentoCard()}
-    ${prevOver}
-    <div class="cols">
-      <div class="col-main">${agendaCard(s)}</div>
-      <div class="col-side">${flagsCard(s)}</div>
-    </div>`}`;
+    ${s.income <= 0 ? `<div class="notice info"><span>Informe suas entradas para o app calcular quanto você pode gastar.</span><button class="btn small" data-act="view" data-v="mes">Entradas</button></div>` : ''}
+    ${podeGastar()}
+    ${proximosDias()}
+    <div class="hj-more"><button class="btn ghost" data-act="view" data-v="gastos">Onde gastei ›</button><button class="btn ghost" data-act="view" data-v="mes">O mês ›</button></div>`;
 }
 
 // Faixa das faturas: o total de cada cartão e quando fecha. Também é o filtro do Início.
@@ -1132,6 +1123,71 @@ function wireCharts() {
     // no toque, o dedo sai da tela sem "leave": esconde um instante depois
     svg.addEventListener('pointerup', e => { if (e.pointerType !== 'mouse') setTimeout(hide, 1500); });
   });
+}
+
+// ----- Hoje: posso gastar? -----
+// O livre até o fim do horizonte (o que sobra depois de separar tudo o que já tem dono) dividido pelas semanas
+// que faltam, contando a semana atual desde segunda. O que passou nesta semana sai das próximas.
+function podeGastar() {
+  const h = horizon();
+  if (!(h.sc.income > 0)) return '';
+  const t = today();
+  const dow = (new Date(L.parseISO(t)).getUTCDay() + 6) % 7;
+  const wkStart = L.addDays(t, -dow), wkEnd = L.addDays(wkStart, 6);
+  const live = x => x.cat !== L.IGNORE && !x.isFixed && !x.commit && Number(x.amount) > 0;
+  const spentWeek = Math.round(h.sc.txs.filter(x => live(x) && x.date >= wkStart && x.date <= t).reduce((a, x) => a + Number(x.amount), 0) * 100) / 100;
+  const weeks = Math.max(1, Math.ceil((L.daysBetween(wkStart, h.end) + 1) / 7));
+  const perWeek = Math.max(0, (h.free + spentWeek) / weeks);
+  const left = Math.round((perWeek - spentWeek) * 100) / 100;
+  const daysLeft = L.daysBetween(t, wkEnd) + 1;
+  const nextWeek = weeks > 1 ? Math.max(0, h.free / (weeks - 1)) : 0;
+  const mon = L.addDays(wkEnd, 1);
+  let cls, big, lbl, sub;
+  if (h.free <= 0 && perWeek <= 0) {
+    cls = 'bad'; lbl = `Até ${L.ddmm(h.end)}`; big = money(0);
+    sub = `O que entra até lá já tem dono. Só o essencial, e lance tudo.`;
+  } else if (left > 0) {
+    cls = left / daysLeft >= perWeek / 7 * 0.6 ? 'good' : 'warn'; lbl = 'Pode gastar até domingo'; big = money(left);
+    sub = `${money(left / daysLeft)} por dia · depois, ${money(nextWeek)} por semana até ${L.ddmm(h.end)}`;
+  } else {
+    cls = 'bad'; lbl = 'Até domingo'; big = 'Só o básico';
+    sub = `A semana passou ${money(-left)} do combinado (${money(perWeek)}). Segunda, ${L.ddmm(mon)}, libera ${money(nextWeek)}.`;
+  }
+  return `<section class="pg ${cls}" aria-label="Quanto posso gastar">
+    <span class="kl">${lbl}</span><b class="big">${big}</b><p class="sub">${sub}</p>
+    <div class="pg-wk"><span>Esta semana</span><span>${money(spentWeek)} de ${money(perWeek)}</span></div>
+    <div class="pg-bar"><i style="width:${Math.min(100, perWeek > 0 ? spentWeek / perWeek * 100 : 100).toFixed(0)}%"></i></div>
+  </section>`;
+}
+
+// ----- Hoje: o que pagar e receber nos próximos 21 dias -----
+function proximosDias() {
+  const t = today(), lim = L.addDays(t, 21);
+  const ev = [];
+  const h = horizon();
+  for (const sm of [h.sc, h.nx]) {
+    for (const i of sm.incomeItems) if (!i.received && i.date >= t && i.date <= lim) ev.push({ d: i.date, n: i.name, v: i.amount, in: true });
+    const ym = L.monthOfCycle(sm.cycle);
+    const bills = L.billsFor(state.settings, ym, state.txs, state.rules);
+    for (const f of sm.fixedItems) {
+      if (f.paid) continue;
+      const b = bills.find(x => x.index === f.index) || {};
+      const dim = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).getUTCDate();
+      const d = b.day ? `${ym}-${String(Math.min(dim, b.day)).padStart(2, '0')}` : null;
+      if (d && d >= t && d <= lim) ev.push({ d, n: f.name, v: f.value, in: false, bill: true });
+    }
+  }
+  for (const i of state.incomes || []) if (!i.rule_key && i.date >= t && i.date <= lim && !ev.some(e => e.in && e.d === i.date && e.n === i.name)) ev.push({ d: i.date, n: i.name, v: Number(i.amount), in: true });
+  for (const inv of L.cardInvoices(state.settings, state.txs, state.rules, t)) {
+    if (inv.prev.unpaid && inv.prev.total > 0 && inv.prev.due >= t && inv.prev.due <= lim) ev.push({ d: inv.prev.due, n: `Fatura ${inv.card.name}`, v: inv.prev.total, in: false });
+    if (inv.total > 0 && inv.due >= t && inv.due <= lim) ev.push({ d: inv.due, n: `Fatura ${inv.card.name} (ainda aberta)`, v: inv.total, in: false });
+  }
+  const seen = new Set();
+  const rows = ev.filter(e => { const k = e.d + e.n; if (seen.has(k)) return false; seen.add(k); return true; })
+    .sort((a, b) => a.d.localeCompare(b.d)).slice(0, 8)
+    .map(e => `<div class="pd-row"><span class="dt"><b>${L.ddmm(e.d)}</b><small>${L.weekdayShort(e.d)}</small></span><span class="nm">${esc(e.n)}</span><b class="${e.in ? 'pos' : ''}">${e.in ? '+' : '−'}${money(e.v)}</b></div>`).join('');
+  return `<section class="card pd" aria-labelledby="pd-h"><div class="card-head"><h2 id="pd-h">Pagar e receber</h2><span class="sub muted">próximos 21 dias</span></div>
+    ${rows || '<p class="help">Nada a pagar ou receber nos próximos dias.</p>'}</section>`;
 }
 
 // ----- Hoje: o diagnóstico em frases (o mês fecha? por quê? o que fazer?) -----
@@ -2221,7 +2277,7 @@ function pickFile() {
     if (f.size > 15e6) return toast('Arquivo grande demais para uma fatura.');
     let text;
     try {
-      if (/\.xlsx$/i.test(f.name)) { const X = await import('./xlsx.js?v=20261210k'); text = await X.xlsxToCSV(await f.arrayBuffer()); }
+      if (/\.xlsx$/i.test(f.name)) { const X = await import('./xlsx.js?v=20261210l'); text = await X.xlsxToCSV(await f.arrayBuffer()); }
       else if (/\.xls$/i.test(f.name)) return toast('Arquivo .xls antigo: abra no Excel e salve como .xlsx ou CSV.');
       else text = await f.text();
     } catch (err) { return toast('Não consegui ler o arquivo: ' + (err.message || err)); }

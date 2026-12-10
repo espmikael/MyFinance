@@ -820,3 +820,19 @@ svg text.halo { paint-order: stroke; stroke: var(--surface); stroke-width: 4px; 
 .tx .av.cat { color: var(--cc); background: color-mix(in srgb, var(--cc) 15%, transparent); }
 .chipic { display: inline-flex; margin-right: 5px; vertical-align: -2px; }
 .chip[aria-pressed="true"] .chipic { color: inherit !important; }
+
+/* ----- Hoje: posso gastar ----- */
+.pg { border-radius: var(--r); padding: 20px 18px; margin-bottom: 14px; border: 1px solid var(--line); background: var(--surface); display: flex; flex-direction: column; gap: 6px; }
+.pg.good { background: var(--ok-soft); border-color: var(--ok-line); } .pg.good .big { color: var(--ok); }
+.pg.warn { background: var(--warn-soft); border-color: var(--warn-line); } .pg.warn .big { color: var(--warn); }
+.pg.bad { background: var(--over-soft); border-color: var(--over-line); } .pg.bad .big { color: var(--over); }
+.pg .kl { font-size: 13px; font-weight: 600; color: var(--text-2); }
+.pg .big { font-size: clamp(34px, 10vw, 46px); font-weight: 700; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.pg .sub { margin: 2px 0 8px; font-size: 14px; color: var(--text-2); line-height: 1.4; }
+.pg-wk { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.pg-bar { height: 8px; border-radius: 4px; background: var(--seg); overflow: hidden; } .pg-bar i { display: block; height: 100%; background: currentColor; border-radius: 4px; }
+.pg.good .pg-bar i { background: var(--ok-fill); } .pg.warn .pg-bar i { background: var(--warn-fill); } .pg.bad .pg-bar i { background: var(--over-fill); }
+.pd-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line-soft); font-variant-numeric: tabular-nums; } .pd-row:last-child { border-bottom: 0; }
+.pd-row .dt { flex: none; width: 44px; display: flex; flex-direction: column; line-height: 1.1; } .pd-row .dt small { font-size: 11px; color: var(--muted); }
+.pd-row .nm { flex: 1 1 auto; min-width: 0; font-size: 14.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hj-more { display: flex; gap: 10px; margin-top: 14px; } .hj-more .btn { flex: 1; }
