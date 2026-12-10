@@ -64,7 +64,7 @@ button { cursor: pointer; }
 .sync { display: flex; align-items: center; gap: 8px; padding: 0 12px; font-size: 13px; color: var(--muted); }
 .sync i { width: 8px; height: 8px; border-radius: 50%; background: var(--ok-fill); }
 
-.tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; background: var(--surface); border-top: 1px solid var(--line); display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: center; padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); }
+.tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; background: var(--surface); border-top: 1px solid var(--line); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: center; padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); }
 .tabs button { display: flex; flex-direction: column; align-items: center; gap: 3px; background: none; border: 0; padding: 4px 0; font-size: 11px; font-weight: 500; color: var(--muted); min-height: 48px; justify-content: center; }
 .tabs button[aria-current="page"] { color: var(--brand-text); font-weight: 600; }
 .tabs .plus { width: 52px; height: 52px; border-radius: 16px; background: var(--brand); color: var(--on-brand); justify-self: center; min-height: 0; }
@@ -788,3 +788,28 @@ svg text.halo { paint-order: stroke; stroke: var(--surface); stroke-width: 4px; 
 .rx-hero .big small { display: block; font-size: 14px; font-weight: 500; color: var(--muted); margin-top: 4px; }
 .rx-eq .vs + .vs { margin-top: 0; }
 .rx-norm { margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13.5px; color: var(--text-2); }
+
+/* ----- Hoje ----- */
+.hj-hero { border-radius: var(--r); padding: 18px; margin-bottom: 14px; border: 1px solid var(--line); background: var(--surface); display: flex; flex-direction: column; gap: 8px; }
+.hj-hero.bad { background: var(--over-soft); border-color: var(--over-line); } .hj-hero.bad .kl, .hj-hero.bad .big b { color: var(--over); }
+.hj-hero.warn { background: var(--warn-soft); border-color: var(--warn-line); } .hj-hero.warn .kl, .hj-hero.warn .big b { color: var(--warn); }
+.hj-hero.good { background: var(--ok-soft); border-color: var(--ok-line); } .hj-hero.good .kl, .hj-hero.good .big b { color: var(--ok); }
+.hj-hero .kl { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.hj-hero .big { margin: 0; font-size: clamp(19px, 5vw, 24px); font-weight: 600; line-height: 1.25; }
+.hj-hero .why { margin: 0; font-size: 14px; color: var(--text-2); line-height: 1.45; }
+.hj-link { align-self: flex-start; font: inherit; font-size: 14px; font-weight: 600; color: var(--brand-text); background: none; border: 0; padding: 6px 0; min-height: 36px; cursor: pointer; }
+.hj-acts h2 { margin: 0 0 6px; font-size: 17px; }
+.hj-act { display: flex; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line-soft); } .hj-act:last-child { border-bottom: 0; }
+.hj-act .n { flex: none; width: 28px; height: 28px; border-radius: 9px; background: var(--brand-soft); color: var(--brand-text); font-weight: 700; display: flex; align-items: center; justify-content: center; }
+.hj-act div { display: flex; flex-direction: column; gap: 2px; min-width: 0; } .hj-act b { font-size: 15px; } .hj-act small { font-size: 13px; color: var(--muted); }
+.hj-acts { margin-bottom: 14px; }
+/* ----- Gastos: modos ----- */
+.gmode { margin: 0 0 14px; }
+.gonde .trk { position: relative; height: 10px; border-radius: 5px; background: var(--seg); }
+.gonde .val { height: 10px; border-radius: 5px; background: var(--brand); } .gonde .val.over { background: var(--over-fill); }
+.gonde .tk { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--text); }
+/* ----- Plano: linha do tempo ----- */
+.tlrow { display: flex; gap: 10px; overflow-x: auto; padding: 2px 2px 10px; margin-bottom: 4px; }
+.tl { flex: none; min-width: 150px; text-align: left; font: inherit; color: inherit; cursor: pointer; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 3px; }
+.tl.cur { border-color: var(--brand); }
+.tl b { font-size: 14px; } .tl small { font-size: 12px; color: var(--muted); } .tl .v { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
