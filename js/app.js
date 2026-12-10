@@ -1,5 +1,5 @@
-import * as L from './logic.js?v=20261210d';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261210d';
+import * as L from './logic.js?v=20261210e';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261210e';
 
 const $app = document.getElementById('app');
 const $toast = document.getElementById('toast');
@@ -785,7 +785,7 @@ function viewMes() {
     const extra = b.parcel ? `parcela ${b.parcel.n} de ${b.parcel.total}` : b.kind === 'estimate' ? ((b.history || []).length > 1 ? `${b.basis === 'max' ? 'maior' : 'média'} de ${b.history.length} meses` : 'valor informado') : '';
     const sub = [f.category || 'sem rubrica', payName(b.pay), b.day ? `dia ${b.day}` : '', extra].filter(Boolean).map(esc).join(' · ');
     return `<div class="lrow">
-      <button class="m linkish" data-act="bill-edit" data-i="${f.index}" aria-label="Ver ${esc(f.name)}"><b>${esc(f.name)} <span class="ktag ${b.kind === 'estimate' ? '' : 'ex'}">${b.kind === 'estimate' ? 'ESTIMADA' : 'EXATA'}</span></b><small>${sub}</small>
+      <button class="m linkish" data-act="bill-edit" data-i="${f.index}" aria-label="Ver ${esc(f.name)}"><b>${esc(f.name)}${b.kind === 'estimate' ? ' <span class="ktag">ESTIMADA</span>' : ''}</b><small>${sub}</small>
         ${b.parcel ? `<span class="pmini"><span class="thinbar" aria-hidden="true"><i style="width:${Math.round((b.parcel.n - 1) / b.parcel.total * 100)}%"></i></span><small>faltam ${b.parcel.total - b.parcel.n + 1} · ${money(f.value * (b.parcel.total - b.parcel.n + 1))}</small></span>` : ''}</button>
       <span class="r"><b class="${f.paid ? '' : 'muted'}">${money(f.paid ? f.paidAmount : f.value)}</b>
       ${f.paid ? `<button class="pill ok" data-act="fix-unpay" data-id="${f.tx.id}" aria-label="${esc(f.name)} paga. Tocar para ver">paga ✓</button>`
@@ -831,9 +831,9 @@ function viewMes() {
       </div>
       <div class="col-side">
         <section class="card" aria-labelledby="ct-h">
-          <div class="card-head"><h2 id="ct-h">Contas</h2><span class="sub"><b style="color:var(--text)">${money(m.fixedCost)}</b> · ${paidN} de ${fx.length} pagas</span></div>
+          <div class="card-head"><h2 id="ct-h">Contas fora do cartão</h2><span class="sub"><b style="color:var(--text)">${money(m.fixedCost)}</b> · ${paidN} de ${fx.length} pagas</span></div>
           ${fxRows || `<p class="help">Nenhuma conta fora do cartão em ${mName(ym)}.</p>`}
-          ${onCard.length ? `<details class="oncard"><summary><span><b>Cadastradas no cartão</b><small>${onCard.length} ${onCard.length === 1 ? 'conta' : 'contas'} · vêm na fatura, não somam aqui</small></span><b>${money(onCard.reduce((x, b) => x + b.value, 0))}</b></summary>${onCard.map(billRow).join('')}</details>` : ''}
+          ${onCard.length ? `<details class="oncard"><summary><span><b>No cartão</b><small>${onCard.length} ${onCard.length === 1 ? 'conta' : 'contas'} · vêm na fatura, já contam no gasto do cartão</small></span><b>${money(onCard.reduce((x, b) => x + b.value, 0))}</b></summary>${onCard.map(billRow).join('')}</details>` : ''}
           <div class="actions"><button class="btn primary grow" data-act="bill-new" data-ym="${ym}">${icon('plus', 16, 2.4)}Nova conta</button></div>
         </section>
       </div>
@@ -2078,7 +2078,7 @@ function pickFile() {
     if (f.size > 15e6) return toast('Arquivo grande demais para uma fatura.');
     let text;
     try {
-      if (/\.xlsx$/i.test(f.name)) { const X = await import('./xlsx.js?v=20261210d'); text = await X.xlsxToCSV(await f.arrayBuffer()); }
+      if (/\.xlsx$/i.test(f.name)) { const X = await import('./xlsx.js?v=20261210e'); text = await X.xlsxToCSV(await f.arrayBuffer()); }
       else if (/\.xls$/i.test(f.name)) return toast('Arquivo .xls antigo: abra no Excel e salve como .xlsx ou CSV.');
       else text = await f.text();
     } catch (err) { return toast('Não consegui ler o arquivo: ' + (err.message || err)); }
